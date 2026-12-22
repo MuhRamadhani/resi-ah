@@ -132,7 +132,7 @@ const WAConnection = () => {
           const inst = item.instance;
           return {
             instance: {
-              instanceName: inst.name || inst.instanceName || "—",
+              instanceName: inst.name || inst.instanceName || "-",
               status: inst.connectionStatus || inst.status || inst.state || "unknown",
               state: inst.state || inst.connectionStatus || inst.status || "unknown",
             },
@@ -141,7 +141,7 @@ const WAConnection = () => {
         // Format flat Evolution v2: { name, connectionStatus, ... }
         return {
           instance: {
-            instanceName: item.name || item.instanceName || "—",
+            instanceName: item.name || item.instanceName || "-",
             status: item.connectionStatus || item.status || item.state || "unknown",
             state: item.state || item.connectionStatus || item.status || "unknown",
           },
@@ -494,7 +494,7 @@ const WAConnection = () => {
               ) : (
                 <div className="divide-y divide-border">
                   {instances.map((inst) => {
-                    const name = inst.instance?.instanceName || "—";
+                    const name = inst.instance?.instanceName || "-";
                     const status = (inst.instance?.state || inst.instance?.status || "unknown").toLowerCase();
                     const isOpen = parseState(status) === "open";
                     const isDeleting = deletingInstance === name;

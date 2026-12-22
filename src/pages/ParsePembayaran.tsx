@@ -179,7 +179,7 @@ export default function ParsePembayaran() {
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) {
-      setFetchError(`${error.code}: ${error.message}${error.hint ? ` — ${error.hint}` : ""}`);
+      setFetchError(`${error.code}: ${error.message}${error.hint ? ` (${error.hint})` : ""}`);
     } else {
       setEntries((data ?? []) as PaymentEntry[]);
       setDbCount(count ?? 0);
@@ -489,7 +489,7 @@ export default function ParsePembayaran() {
         } else {
           toast({
             title: act === "revoked" ? "Approved dibatalkan & pesan dihapus"
-              : act === "approved" ? "Lolos whitelist — Approved terkirim"
+              : act === "approved" ? "Lolos whitelist, Approved terkirim"
               : "Perubahan tersimpan",
             description: entry ? groupName(entry) : undefined,
           });
@@ -763,7 +763,7 @@ export default function ParsePembayaran() {
                       ? "Belum ada data payment."
                       : dbCount === 0
                       ? "Belum ada data payment. Data akan muncul otomatis saat admin kirim via WA."
-                      : `Ada ${dbCount} baris di DB tapi tidak bisa ditampilkan — periksa RLS policy tabel payment_entries.`}
+                      : `Ada ${dbCount} baris di DB tapi tidak bisa ditampilkan. Periksa RLS policy tabel payment_entries.`}
                   </p>
                 </div>
               )}
@@ -863,15 +863,15 @@ export default function ParsePembayaran() {
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-[11px] text-muted-foreground/70">—</span>
+                              <span className="text-[11px] text-muted-foreground/70">-</span>
                             )}
                             <div className="text-[13px] font-semibold text-foreground truncate leading-tight">
-                              {entry.nama || <span className="text-muted-foreground/70 font-normal text-[11px]">—</span>}
+                              {entry.nama || <span className="text-muted-foreground/70 font-normal text-[11px]">-</span>}
                             </div>
                           </div>
                           <div className="text-right shrink-0">
                             <div className="font-mono text-[13px] font-bold text-primary leading-tight tabular-nums">
-                              {toNum(entry.total_get) > 0 ? `Rp ${fmt(toNum(entry.total_get))}` : "—"}
+                              {toNum(entry.total_get) > 0 ? `Rp ${fmt(toNum(entry.total_get))}` : "-"}
                             </div>
                             <div className="text-[9px] text-muted-foreground/70 leading-none">{entry.kode || ""}</div>
                           </div>
@@ -1442,7 +1442,7 @@ function Row({ label, value, mono }: {
     <div className="flex items-baseline justify-between gap-2 min-w-0">
       <span className="text-muted-foreground shrink-0">{label}</span>
       <span className={`truncate text-foreground text-right ${mono ? "font-mono" : ""}`}>
-        {value || <span className="text-muted-foreground/60">—</span>}
+        {value || <span className="text-muted-foreground/60">-</span>}
       </span>
     </div>
   );

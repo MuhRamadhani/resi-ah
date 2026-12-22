@@ -230,7 +230,7 @@ export default function LaporanMatchDialog({ open, onOpenChange, pendingReceipts
                 {matches.map((m) => (
                   <div key={m.receipt.id} className="flex items-center justify-between text-sm border rounded p-2">
                     <div>
-                      <p className="font-medium">{m.receipt.nomor_hp} — {formatRupiah(Number(m.receipt.nominal))}</p>
+                      <p className="font-medium">{m.receipt.nomor_hp} · {formatRupiah(Number(m.receipt.nominal))}</p>
                       <p className="text-xs text-muted-foreground">
                         Resi {String(m.receipt.jam_transfer).slice(0,5)} ↔ Laporan {m.entry.jam}
                         {m.diffHours === 1 && <Badge variant="outline" className="ml-2">±1 jam</Badge>}
@@ -249,7 +249,7 @@ export default function LaporanMatchDialog({ open, onOpenChange, pendingReceipts
               <div className="space-y-1 max-h-40 overflow-y-auto">
                 {unmatched.map((e, i) => (
                   <div key={i} className="text-sm border rounded p-2">
-                    {formatRupiah(e.nominal)} — jam {e.jam}
+                    {formatRupiah(e.nominal)} · jam {e.jam}
                   </div>
                 ))}
               </div>

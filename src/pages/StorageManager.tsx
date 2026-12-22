@@ -512,7 +512,7 @@ const StorageManager = () => {
                                 <td className="px-4 py-2.5 text-muted-foreground text-xs whitespace-nowrap">
                                   {f.lastModified ? new Date(f.lastModified).toLocaleString("id-ID", {
                                     day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"
-                                  }) : "—"}
+                                  }) : "-"}
                                 </td>
                                 <td className="px-4 py-2.5" onClick={e => e.stopPropagation()}>
                                   <div className="flex items-center gap-2">
@@ -745,11 +745,11 @@ const StorageManager = () => {
                         <tbody className="divide-y divide-border">
                           {filteredDb.map((f) => (
                             <tr key={f.id} className="hover:bg-secondary/50 transition-colors">
-                              <td className="px-4 py-2.5 text-foreground font-mono text-xs">{f.nomor_hp || "—"}</td>
+                              <td className="px-4 py-2.5 text-foreground font-mono text-xs">{f.nomor_hp || "-"}</td>
                               <td className="px-4 py-2.5 text-muted-foreground text-xs">
                                 {f.created_at ? new Date(f.created_at).toLocaleString("id-ID", {
                                   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"
-                                }) : "—"}
+                                }) : "-"}
                               </td>
                               <td className="px-4 py-2.5">
                                 <span className={`text-xs px-1.5 py-0.5 rounded-full ${

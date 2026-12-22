@@ -47,6 +47,7 @@ const AdminDashboard = () => {
   const [userId, setUserId] = useState<string | null>(null);
   const [dateFilter, setDateFilter] = useState(() => new Date().toISOString().split("T")[0]);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [ocrFilter, setOcrFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [ocrProcessing, setOcrProcessing] = useState<Set<string>>(new Set());
@@ -782,6 +783,23 @@ const AdminDashboard = () => {
       sorted.sort((a, b) => sortByJam === "asc" ? String(a.jam_transfer).localeCompare(String(b.jam_transfer)) : String(b.jam_transfer).localeCompare(String(a.jam_transfer)));
     }
 
+    // Filter berdasarkan status OCR
+    if (ocrFilter !== "all") {
+      sorted = sorted.filter(r => {
+        const src = (r as any).ocr_source as string | null | undefined;
+        const st = (r as any).ocr_status as string | null | undefined;
+        const isFailed = st === "OCR_FAILED";
+        const isTess = !isFailed && src === "TESSERACT";
+        const isAi = !isFailed && (src === "9ROUTER" || src === "LOVABLE_AI" || src === "GEMINI_LR");
+        if (ocrFilter === "belum") return !isFailed && !isTess && !isAi;
+        if (ocrFilter === "sudah") return isTess || isAi;
+        if (ocrFilter === "tesseract") return isTess;
+        if (ocrFilter === "ai") return isAi;
+        if (ocrFilter === "gagal") return isFailed;
+        return true;
+      });
+    }
+
     // Sembunyikan duplikat: dari resi yang nama+nominal+jam sama, hanya tampilkan 1 (paling atas)
     if (hideDuplicates) {
       const seen = new Set<string>();
@@ -799,7 +817,7 @@ const AdminDashboard = () => {
   const displayedReceipts = sortedReceipts.slice(0, visibleCount);
 
   // reset pagination when filters change
-  useEffect(() => { setVisibleCount(50); }, [dateFilter, statusFilter, searchQuery]);
+  useEffect(() => { setVisibleCount(50); }, [dateFilter, statusFilter, ocrFilter, searchQuery]);
 
   const togglePhoneSort = () => {
     setSortByJam(null);
@@ -813,9 +831,9 @@ const AdminDashboard = () => {
   // --- Helpers ---
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case "Approved": return <Badge className="bg-green-500/10 text-emerald-600 dark:text-emerald-400 border-green-500/20">Approved</Badge>;
-      case "Rejected": return <Badge className="bg-red-500/10 text-rose-600 dark:text-rose-400 border-red-500/20">Rejected</Badge>;
-      default: return <Badge className="bg-orange-500/10 text-amber-600 dark:text-amber-400 border-orange-500/20">Pending</Badge>;
+      case "Approved": return <Badge className="h-[22px] px-2 py-0 inline-flex items-center rounded-md text-[10.5px] font-semibold whitespace-nowrap bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">Approved</Badge>;
+      case "Rejected": return <Badge className="h-[22px] px-2 py-0 inline-flex items-center rounded-md text-[10.5px] font-semibold whitespace-nowrap bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/30">Rejected</Badge>;
+      default: return <Badge className="h-[22px] px-2 py-0 inline-flex items-center rounded-md text-[10.5px] font-semibold whitespace-nowrap bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/30">Pending</Badge>;
     }
   };
 
@@ -826,7 +844,7 @@ const AdminDashboard = () => {
       return (
         <span
           title="OCR Gagal"
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[10px] font-semibold whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 h-[22px] px-2 rounded-md border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[10px] font-semibold whitespace-nowrap shrink-0"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
           Gagal OCR
@@ -837,7 +855,7 @@ const AdminDashboard = () => {
       return (
         <span
           title="Sudah di-OCR (Tesseract)"
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 h-[22px] px-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold whitespace-nowrap shrink-0"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
           OCR
@@ -848,7 +866,7 @@ const AdminDashboard = () => {
       return (
         <span
           title={src === "GEMINI_LR" ? "Sudah di-OCR (LimitRouter)" : "Sudah di-OCR (AI)"}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[10px] font-semibold whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 h-[22px] px-2 rounded-md border border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[10px] font-semibold whitespace-nowrap shrink-0"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
           OCR AI
@@ -858,9 +876,9 @@ const AdminDashboard = () => {
     return (
       <span
         title="Belum di-OCR"
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-border bg-secondary/80 text-muted-foreground text-[10px] font-medium whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-1 h-[22px] px-2 rounded-md border border-border bg-secondary/80 text-muted-foreground text-[10px] font-medium whitespace-nowrap shrink-0"
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50 shrink-0" />
+        <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 shrink-0" />
         Belum OCR
       </span>
     );
@@ -1320,17 +1338,35 @@ const AdminDashboard = () => {
                   />
                 </div>
               </div>
-              <div className="hidden sm:block space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground">Status</label>
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="bg-secondary/60 border-border text-foreground h-11 rounded-xl"><SelectValue /></SelectTrigger>
-                  <SelectContent className="bg-popover border-border">
-                    <SelectItem value="all">Semua Status</SelectItem>
-                    <SelectItem value="Pending">Pending</SelectItem>
-                    <SelectItem value="Approved">Approved</SelectItem>
-                    <SelectItem value="Rejected">Rejected</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-muted-foreground">Status OCR</label>
+                {(() => {
+                  const counts = receipts.reduce(
+                    (acc, r) => {
+                      const src = (r as any).ocr_source as string | null | undefined;
+                      const st = (r as any).ocr_status as string | null | undefined;
+                      if (st === "OCR_FAILED") acc.gagal += 1;
+                      else if (src === "TESSERACT") { acc.tesseract += 1; acc.sudah += 1; }
+                      else if (src === "9ROUTER" || src === "LOVABLE_AI" || src === "GEMINI_LR") { acc.ai += 1; acc.sudah += 1; }
+                      else acc.belum += 1;
+                      return acc;
+                    },
+                    { belum: 0, sudah: 0, tesseract: 0, ai: 0, gagal: 0 }
+                  );
+                  return (
+                    <Select value={ocrFilter} onValueChange={setOcrFilter}>
+                      <SelectTrigger className="bg-secondary/60 border-border text-foreground h-11 rounded-xl"><SelectValue /></SelectTrigger>
+                      <SelectContent className="bg-popover border-border">
+                        <SelectItem value="all">Semua OCR ({receipts.length})</SelectItem>
+                        <SelectItem value="belum">Belum di-OCR ({counts.belum})</SelectItem>
+                        <SelectItem value="sudah">Sudah di-OCR ({counts.sudah})</SelectItem>
+                        <SelectItem value="tesseract">Tesseract ({counts.tesseract})</SelectItem>
+                        <SelectItem value="ai">OCR AI ({counts.ai})</SelectItem>
+                        <SelectItem value="gagal">Gagal OCR ({counts.gagal})</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  );
+                })()}
               </div>
             </div>
           </CardContent>
@@ -1347,7 +1383,12 @@ const AdminDashboard = () => {
                   <div className="flex items-center justify-center w-7 h-7 md:w-8 md:h-8 rounded-lg bg-primary/10 shrink-0">
                     <FileText className="w-4 h-4 text-primary" />
                   </div>
-                  <CardTitle className="text-sm md:text-base font-semibold text-foreground truncate">Daftar Resi <span className="text-muted-foreground font-normal text-xs md:text-sm">({receipts.length})</span></CardTitle>
+                  <CardTitle className="text-sm md:text-base font-semibold text-foreground truncate">
+                    Daftar Resi{" "}
+                    <span className="text-muted-foreground font-normal text-xs md:text-sm tabular-nums">
+                      ({ocrFilter !== "all" || hideDuplicates ? `${sortedReceipts.length} / ${receipts.length}` : receipts.length})
+                    </span>
+                  </CardTitle>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {/* Refresh */}
@@ -1368,66 +1409,68 @@ const AdminDashboard = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-9 px-3 text-xs border-border text-foreground/85 hover:bg-secondary transition-colors gap-1.5"
+                      className="group h-9 px-3 text-xs border-border text-foreground/90 hover:bg-secondary transition-colors gap-1.5 rounded-xl"
                       disabled={ocrAllRunning || receipts.length === 0}
                     >
                       {ocrAllRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ScanSearch className="w-3.5 h-3.5" />}
-                      <span className="hidden sm:inline">OCR Semua</span>
-                      <ChevronDown className="w-3 h-3 opacity-60" />
+                      <span className="hidden sm:inline">Proses OCR</span>
+                      <ChevronDown className="w-3 h-3 opacity-60 transition-transform duration-200 group-data-[state=open]:rotate-180" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none text-foreground w-56">
-                    <DropdownMenuLabel className="text-xs text-muted-foreground/80 font-normal">Pilih mode OCR</DropdownMenuLabel>
-                    <DropdownMenuSeparator className="bg-secondary/70" />
+                  <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground w-64">
+                    <DropdownMenuLabel className="text-[11px] text-muted-foreground font-semibold px-2.5 py-1.5">
+                      Pilih Mode OCR
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator className="bg-border" />
                     <DropdownMenuItem
-                      className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
+                      className="text-xs gap-2.5 cursor-pointer py-2 focus:bg-accent"
                       onClick={handleOcrAll}
                     >
-                      <ScanSearch className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <ScanSearch className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <div>
-                        <p className="font-medium text-foreground">OCR Semua Pending</p>
-                        <p className="text-muted-foreground/80">Force re-OCR semua resi pending</p>
+                        <p className="font-semibold text-foreground">OCR Semua Pending</p>
+                        <p className="text-[11px] text-muted-foreground">Proses ulang semua resi pending</p>
                       </div>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
+                      className="text-xs gap-2.5 cursor-pointer py-2 focus:bg-accent"
                       onClick={handleOcrAllTesseract}
                     >
-                      <ScanSearch className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <ScanSearch className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <div>
-                        <p className="font-medium text-foreground">OCR Ulang Semua Pending — Tesseract</p>
-                        <p className="text-muted-foreground/80">Tesseract saja, tanpa fallback AI</p>
+                        <p className="font-semibold text-foreground">Ulang via Tesseract</p>
+                        <p className="text-[11px] text-muted-foreground">Khusus Tesseract tanpa bantuan AI</p>
                       </div>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
+                      className="text-xs gap-2.5 cursor-pointer py-2 focus:bg-accent"
                       onClick={handleOcrUnprocessed}
                     >
-                      <ScanSearch className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                      <ScanSearch className="w-4 h-4 text-muted-foreground shrink-0" />
                       <div>
-                        <p className="font-medium text-foreground">OCR Belum Diproses</p>
-                        <p className="text-muted-foreground/80">Hanya yang belum pernah di-OCR</p>
+                        <p className="font-semibold text-foreground">Belum di-OCR</p>
+                        <p className="text-[11px] text-muted-foreground">Proses resi yang belum terbaca saja</p>
                       </div>
                     </DropdownMenuItem>
-                    <DropdownMenuSeparator className="bg-secondary/70" />
+                    <DropdownMenuSeparator className="bg-border" />
                     <DropdownMenuItem
-                      className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
+                      className="text-xs gap-2.5 cursor-pointer py-2 focus:bg-accent"
                       onClick={handleOcrRetryAi}
                     >
-                      <ScanSearch className="w-3.5 h-3.5 text-primary shrink-0" />
+                      <ScanSearch className="w-4 h-4 text-primary shrink-0" />
                       <div>
-                        <p className="font-medium text-foreground">OCR Ulang — AI</p>
-                        <p className="text-muted-foreground/80">Ulangi yang sebelumnya pakai AI</p>
+                        <p className="font-semibold text-foreground">Ulang Data AI</p>
+                        <p className="text-[11px] text-muted-foreground">Proses ulang yang sebelumnya pakai AI</p>
                       </div>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
+                      className="text-xs gap-2.5 cursor-pointer py-2 focus:bg-accent"
                       onClick={handleOcrRetryTesseract}
                     >
-                      <ScanSearch className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <ScanSearch className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <div>
-                        <p className="font-medium text-foreground">OCR Ulang — Tesseract</p>
-                        <p className="text-muted-foreground/80">Ulangi yang sebelumnya pakai Tesseract</p>
+                        <p className="font-semibold text-foreground">Ulang Data Tesseract</p>
+                        <p className="text-[11px] text-muted-foreground">Proses ulang hasil dari Tesseract</p>
                       </div>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -1439,12 +1482,12 @@ const AdminDashboard = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-9 px-3 text-xs border-primary/35 text-primary hover:bg-primary/10 transition-colors gap-1.5 rounded-xl"
+                      className="group h-9 px-3 text-xs border-primary/35 text-primary hover:bg-primary/10 transition-colors gap-1.5 rounded-xl"
                       disabled={exportingPdf !== null}
                     >
                       {exportingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
                       <span className="hidden sm:inline">Export</span>
-                      <ChevronDown className="w-3 h-3 opacity-60" />
+                      <ChevronDown className="w-3 h-3 opacity-60 transition-transform duration-200 group-data-[state=open]:rotate-180" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground w-60 rounded-xl shadow-lg">
@@ -1487,17 +1530,17 @@ const AdminDashboard = () => {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-9 px-3 text-xs border-red-500/30 text-rose-600 dark:text-rose-400 hover:bg-red-500/10 transition-colors gap-1.5"
+                          className="group h-9 px-3 text-xs border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors gap-1.5 rounded-xl"
                           disabled={deletingDay}
                         >
                           {deletingDay ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                           <span className="hidden sm:inline">Hapus</span>
-                          <ChevronDown className="w-3 h-3 opacity-60" />
+                          <ChevronDown className="w-3 h-3 opacity-60 transition-transform duration-200 group-data-[state=open]:rotate-180" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none text-foreground w-52">
-                        <DropdownMenuLabel className="text-xs text-muted-foreground/80 font-normal">Pilih yang ingin dihapus</DropdownMenuLabel>
-                        <DropdownMenuSeparator className="bg-secondary/70" />
+                      <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground w-56">
+                        <DropdownMenuLabel className="text-[11px] text-muted-foreground font-semibold px-2.5 py-1.5">Pilih yang ingin dihapus</DropdownMenuLabel>
+                        <DropdownMenuSeparator className="bg-border" />
                         {/* Hapus Hari Ini */}
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
@@ -1602,7 +1645,7 @@ const AdminDashboard = () => {
                             <AlertDialogHeader>
                               <AlertDialogTitle className="text-foreground">Hapus Resi Duplikat?</AlertDialogTitle>
                               <AlertDialogDescription className="text-muted-foreground">
-                                Resi <b className="text-foreground">Approved</b> yang memiliki kombinasi <b className="text-primary">nama + nomor HP + nominal + jam</b> sama akan dihapus —
+                                Resi <b className="text-foreground">Approved</b> yang memiliki kombinasi <b className="text-primary">nama + nomor HP + nominal + jam</b> sama akan dihapus,
                                 hanya menyimpan yang <b className="text-foreground">paling lama</b>. Gambar di storage juga ikut dihapus. Resi Pending tidak tersentuh.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
@@ -1755,7 +1798,12 @@ const AdminDashboard = () => {
                             👁️
                           </button>
                         </TableCell>
-                        <TableCell><div className="flex flex-col items-start gap-1">{getStatusBadge(r.status)}{getOcrBadge(r)}</div></TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {getStatusBadge(r.status)}
+                            {getOcrBadge(r)}
+                          </div>
+                        </TableCell>
                         <TableCell>
                           <div className="flex gap-1 items-center">
                             <Button size="sm" variant="outline" className="h-8 px-2 border-border hover:bg-secondary text-foreground/85" onClick={() => handleReOcr(r)} disabled={ocrProcessing.has(r.id)} title="OCR Ulang">

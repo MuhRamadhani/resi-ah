@@ -230,7 +230,7 @@ const Transactions = () => {
   const handleDeleteOne = (tx: Transaction) => {
     showConfirm(
       "Hapus Transaksi",
-      `Hapus transaksi ${formatCurrency(tx.nominal)} jam ${tx.transaction_time?.slice(0, 5) ?? "—"}?`,
+      `Hapus transaksi ${formatCurrency(tx.nominal)} jam ${tx.transaction_time?.slice(0, 5) ?? "-"}?`,
       () => deleteIds([tx.id])
     );
   };
@@ -512,7 +512,7 @@ const Transactions = () => {
                           <div key={tx.id} className="px-4 py-3 flex items-center">
                             <span className="text-foreground font-semibold text-sm w-24 shrink-0 tabular-nums">{formatCurrency(tx.nominal)}</span>
                             <span className="text-muted-foreground/80 font-mono text-xs w-10 shrink-0">
-                              {tx.transaction_time ? tx.transaction_time.slice(0, 5) : "—"}
+                              {tx.transaction_time ? tx.transaction_time.slice(0, 5) : "-"}
                             </span>
                             {tx.kode_transaksi && (
                               <span className="text-muted-foreground/80 font-mono text-xs flex-1 truncate px-2">{tx.kode_transaksi}</span>
@@ -566,13 +566,13 @@ const Transactions = () => {
                             return (
                               <tr key={tx.id} className="hover:bg-secondary/50 transition-colors group">
                                 <td className="px-4 py-3 text-foreground/85 font-mono text-xs whitespace-nowrap">
-                                  {tx.transaction_time ? tx.transaction_time.slice(0, 5) : "—"}
+                                  {tx.transaction_time ? tx.transaction_time.slice(0, 5) : "-"}
                                 </td>
                                 <td className="px-4 py-3 text-foreground font-semibold whitespace-nowrap tabular-nums">
                                   {formatCurrency(tx.nominal)}
                                 </td>
                                 <td className="px-4 py-3 text-muted-foreground text-xs font-mono max-w-[160px] truncate">
-                                  {tx.kode_transaksi || "—"}
+                                  {tx.kode_transaksi || "-"}
                                 </td>
                                 <td className="px-4 py-3">
                                   <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border ${cfg.color}`}>
@@ -677,7 +677,7 @@ const Transactions = () => {
                             <div className="flex items-center gap-1.5 pt-0.5">
                               <button
                                 onClick={() => showConfirm(
-                                  `Hapus Semua — ${s.label}`,
+                                  `Hapus Semua (${s.label})`,
                                   `Hapus ${s.total} transaksi tanggal ${s.label}? Tidak bisa dibatalkan.`,
                                   () => deleteByDate(s.date, null)
                                 )}
@@ -689,7 +689,7 @@ const Transactions = () => {
                               </button>
                               <button
                                 onClick={() => showConfirm(
-                                  `Hapus Matched — ${s.label}`,
+                                  `Hapus Matched (${s.label})`,
                                   `Hapus ${s.matched} transaksi matched tanggal ${s.label}? Tidak bisa dibatalkan.`,
                                   () => deleteByDate(s.date, "matched")
                                 )}

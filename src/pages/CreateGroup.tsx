@@ -318,7 +318,7 @@ const CreateGroup = () => {
                     )}
                     <div className="flex-1 min-w-0">
                       <strong className="font-semibold">{r.subject}</strong>
-                      <span className="mx-1">—</span>
+                      <span className="mx-1">-</span>
                       <span>{r.ok ? `Berhasil (${r.participantCount} member)` : `Gagal: ${r.error || r.status}`}</span>
                     </div>
                   </div>

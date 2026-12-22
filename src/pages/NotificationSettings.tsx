@@ -332,13 +332,13 @@ const NotificationSettings = () => {
                         </p>
                         {showReactionApproved && (
                           <div className="space-y-1.5">
-                            <p className="text-[10px] text-muted-foreground/80">Approved — terpilih: <span className="text-sm">{reactionApproved}</span></p>
+                            <p className="text-[10px] text-muted-foreground/80">Approved (terpilih: <span className="text-sm">{reactionApproved}</span>)</p>
                             <EmojiRow emojis={APPROVED_EMOJIS} selected={reactionApproved} onSelect={setReactionApproved} activeRing="bg-green-500/20 ring-green-500/50" />
                           </div>
                         )}
                         {showReactionRejected && (
                           <div className="space-y-1.5">
-                            <p className="text-[10px] text-muted-foreground/80">Rejected — terpilih: <span className="text-sm">{reactionRejected}</span></p>
+                            <p className="text-[10px] text-muted-foreground/80">Rejected (terpilih: <span className="text-sm">{reactionRejected}</span>)</p>
                             <EmojiRow emojis={REJECTED_EMOJIS} selected={reactionRejected} onSelect={setReactionRejected} activeRing="bg-red-500/20 ring-red-500/50" />
                           </div>
                         )}
@@ -390,7 +390,7 @@ const NotificationSettings = () => {
                   <CardHeader className="p-3 pb-2 border-b border-border">
                     <CardTitle className="text-xs font-semibold text-foreground">Notifikasi ke Member</CardTitle>
                     <p className="text-[10px] text-muted-foreground/80 mt-1 leading-relaxed">
-                      Dikirim saat resi ditolak otomatis — nomor HP + nominal + jam transfer sama dengan resi yang sudah di-Approve sebelumnya.
+                      Dikirim saat resi ditolak otomatis karena nomor HP, nominal, dan jam transfer sama dengan resi yang sudah di-Approve sebelumnya.
                     </p>
                   </CardHeader>
                   <CardContent className="p-3 space-y-4">
@@ -422,7 +422,7 @@ const NotificationSettings = () => {
                     {/* Emoji picker */}
                     {arNotifyType === "reaction" && (
                       <div className="space-y-1.5">
-                        <p className="text-[11px] text-muted-foreground/80">Emoji — terpilih: <span className="text-base">{arReaction}</span></p>
+                        <p className="text-[11px] text-muted-foreground/80">Emoji terpilih: <span className="text-base">{arReaction}</span></p>
                         <EmojiRow emojis={REJECTED_EMOJIS} selected={arReaction} onSelect={setArReaction} activeRing="bg-orange-500/20 ring-orange-500/50" />
                       </div>
                     )}
@@ -550,7 +550,7 @@ const NotificationSettings = () => {
                     Ulangi Notif WA yang Belum Terkirim
                   </CardTitle>
                   <p className="text-[11px] text-muted-foreground/80 mt-1 leading-relaxed">
-                    Daftar resi Approved yang punya pesan WA terdaftar — klik tombol untuk kirim ulang reaksi/pesan ke semua grup.
+                    Daftar resi Approved yang punya pesan WA terdaftar. Klik tombol untuk kirim ulang reaksi/pesan ke semua grup.
                   </p>
                 </CardHeader>
                 <CardContent className="p-4 space-y-4">
@@ -575,7 +575,7 @@ const NotificationSettings = () => {
                       {stuckReceipts.map((r) => (
                         <div key={r.id} className="flex items-center justify-between rounded-lg bg-secondary/70 border border-border px-3 py-2 text-xs">
                           <div className="min-w-0">
-                            <p className="text-foreground font-medium truncate">{r.nama ?? "—"}</p>
+                            <p className="text-foreground font-medium truncate">{r.nama ?? "-"}</p>
                             <p className="text-muted-foreground/80">
                               Rp {Number(r.nominal ?? 0).toLocaleString("id-ID")}
                               {r.approved_at && (

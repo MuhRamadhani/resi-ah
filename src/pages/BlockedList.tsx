@@ -334,7 +334,7 @@ const BlockedList = () => {
                     {senders.length}
                   </span>
                 </CardTitle>
-                <p className="text-xs text-muted-foreground/80 mt-1">Berdasarkan nama pengirim di WhatsApp — resi diabaikan sebelum upload</p>
+                <p className="text-xs text-muted-foreground/80 mt-1">Berdasarkan nama pengirim di WhatsApp. Resi diabaikan sebelum upload.</p>
               </CardHeader>
               <CardContent className="p-0">
                 {loading ? (

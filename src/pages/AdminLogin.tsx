@@ -127,7 +127,7 @@ const AdminLogin = () => {
             Kelola validasi resi &amp; pembayaran lebih cepat dari satu tempat.
           </h2>
           <p className="text-teal-100/85 text-base leading-relaxed">
-            Dirancang agar nyaman di layar komputer maupun ponsel—semua transaksi, pencocokan OCR, dan laporan bulanan tetap rapi.
+            Dirancang agar nyaman di layar komputer maupun ponsel, semua transaksi, pencocokan OCR, dan laporan bulanan tetap rapi.
           </p>
 
           <div className="space-y-4 pt-3">
