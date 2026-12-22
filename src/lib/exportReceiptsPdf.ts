@@ -215,6 +215,26 @@ export interface ExportableCocokkanRow {
   jamTransaksi: string;
 }
 
+export type CocokkanExportScope = "all" | "matched" | "unmatched";
+
+const SCOPE_META: Record<CocokkanExportScope, { title: string; label: string; slug: string }> = {
+  all: {
+    title: "Laporan Pencocokan Pending",
+    label: "Semua Kelompok",
+    slug: "semua",
+  },
+  matched: {
+    title: "Laporan Pencocokan Pending (Ada Cocok)",
+    label: "Hanya Ada Cocok",
+    slug: "cocok",
+  },
+  unmatched: {
+    title: "Laporan Pencocokan Pending (Kosong)",
+    label: "Belum Ada Cocok",
+    slug: "kosong",
+  },
+};
+
 export function exportCocokkanToPdf(options: {
   rows: ExportableCocokkanRow[];
   date: string;
@@ -223,8 +243,19 @@ export function exportCocokkanToPdf(options: {
   txTotal: number;
   txMatched: number;
   txUnmatched: number;
+  scope?: CocokkanExportScope;
 }): string {
-  const { rows, date, totalPending, totalGroups, txTotal, txMatched, txUnmatched } = options;
+  const {
+    rows,
+    date,
+    totalPending,
+    totalGroups,
+    txTotal,
+    txMatched,
+    txUnmatched,
+    scope = "all",
+  } = options;
+  const meta = SCOPE_META[scope];
 
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -235,8 +266,8 @@ export function exportCocokkanToPdf(options: {
 
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(15);
-  doc.text("Laporan Pencocokan Pending", 14, 11);
+  doc.setFontSize(14);
+  doc.text(meta.title, 14, 11);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
@@ -264,17 +295,19 @@ export function exportCocokkanToPdf(options: {
   doc.setTextColor(71, 85, 105);
   doc.setFontSize(8);
   doc.setFont("helvetica", "normal");
-  doc.text("Resi Pending", 19, 34.5);
-  doc.text("Kelompok", 58, 34.5);
-  doc.text("Transaksi Masuk", 96, 34.5);
+  doc.text("Filter Export", 19, 34.5);
+  doc.text("Resi Pending", 58, 34.5);
+  doc.text("Kelompok", 94, 34.5);
+  doc.text("Transaksi Masuk", 128, 34.5);
   doc.text("Status Transaksi", pageWidth - 19, 34.5, { align: "right" });
 
   doc.setTextColor(15, 23, 42);
-  doc.setFontSize(10);
+  doc.setFontSize(9.5);
   doc.setFont("helvetica", "bold");
-  doc.text(`${totalPending} resi`, 19, 40);
-  doc.text(`${totalGroups} kelompok`, 58, 40);
-  doc.text(`${txTotal} transaksi`, 96, 40);
+  doc.text(meta.label, 19, 40);
+  doc.text(`${totalPending} resi`, 58, 40);
+  doc.text(`${totalGroups} kelompok`, 94, 40);
+  doc.text(`${txTotal} transaksi`, 128, 40);
   doc.setTextColor(15, 118, 110);
   doc.text(`${txMatched} Matched / ${txUnmatched} Unmatched`, pageWidth - 19, 40, { align: "right" });
 
@@ -323,7 +356,7 @@ export function exportCocokkanToPdf(options: {
       doc.setFontSize(7.5);
       doc.setFont("helvetica", "normal");
       doc.setTextColor(148, 163, 184);
-      doc.text("Resi AH • Pencocokan Pending vs Transaksi Masuk", 14, pageHeight - 7);
+      doc.text(`Resi AH • ${meta.label}`, 14, pageHeight - 7);
       doc.text(
         `Halaman ${doc.getCurrentPageInfo().pageNumber} dari ${pageCount}`,
         pageWidth - 14,
@@ -333,7 +366,7 @@ export function exportCocokkanToPdf(options: {
     },
   });
 
-  const filename = `cocokkan-pending-${date}.pdf`;
+  const filename = `cocokkan-pending-${meta.slug}-${date}.pdf`;
   doc.save(filename);
   return filename;
 }

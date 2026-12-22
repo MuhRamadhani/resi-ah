@@ -15,11 +15,16 @@ import {
   XCircle,
   AlertCircle,
   Download,
+  ChevronDown,
+  FileText,
   Image as ImageIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getImageProxyUrl } from "@/lib/deleteStorage";
-import { exportCocokkanToPdf } from "@/lib/exportReceiptsPdf";
+import {
+  exportCocokkanToPdf,
+  type CocokkanExportScope,
+} from "@/lib/exportReceiptsPdf";
 import { useToast } from "@/hooks/use-toast";
 import AdminSidebar from "@/components/AdminSidebar";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -37,6 +42,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   AnimatedNumber,
   MOTION_EASE,
@@ -424,11 +437,35 @@ export default function CocokkanPending() {
     }
   };
 
-  const handleExportPdf = () => {
-    if (filteredGroups.length === 0) return;
+  const handleExportPdf = (scope: CocokkanExportScope) => {
+    const source =
+      scope === "matched"
+        ? groupedMatches.filter((g) => g.matchingTx.length > 0)
+        : scope === "unmatched"
+          ? groupedMatches.filter((g) => g.matchingTx.length === 0)
+          : groupedMatches;
+
+    const label =
+      scope === "matched"
+        ? "Ada Cocok"
+        : scope === "unmatched"
+          ? "Kosong"
+          : "Semua";
+
+    if (source.length === 0) {
+      toast({
+        title: `Tidak ada data ${label}`,
+        description: `Belum ada kelompok resi untuk kategori ${label} pada ${formatDateId(date)}.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const totalPendingInScope = source.reduce((acc, g) => acc + g.receipts.length, 0);
+
     try {
       const filename = exportCocokkanToPdf({
-        rows: filteredGroups.map((g) => ({
+        rows: source.map((g) => ({
           nama: g.nama,
           count: g.receipts.length,
           nominal: g.nominal,
@@ -436,15 +473,16 @@ export default function CocokkanPending() {
           jamTransaksi: g.txTimes.length > 0 ? g.txTimes.join(", ") : "-",
         })),
         date,
-        totalPending: pendingReceipts.length,
-        totalGroups: groupedMatches.length,
+        totalPending: totalPendingInScope,
+        totalGroups: source.length,
         txTotal: txStats.total,
         txMatched: txStats.matched,
         txUnmatched: txStats.unmatched,
+        scope,
       });
       toast({
-        title: "PDF berhasil diunduh",
-        description: filename,
+        title: `PDF ${label} berhasil diunduh`,
+        description: `${source.length} kelompok (${totalPendingInScope} resi) | ${filename}`,
       });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Terjadi kesalahan saat membuat PDF.";
@@ -519,17 +557,66 @@ export default function CocokkanPending() {
               onChange={(e) => setDate(e.target.value)}
               className="h-9 w-40 rounded-xl bg-secondary/60 border-border text-xs tabular-nums dark:[&::-webkit-calendar-picker-indicator]:invert"
             />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleExportPdf}
-              disabled={filteredGroups.length === 0}
-              className="h-9 rounded-xl border-primary/35 text-primary hover:bg-primary/10 hover:text-primary gap-1.5 text-xs font-semibold"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export PDF
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={groupedMatches.length === 0}
+                  className="group h-9 rounded-xl border-primary/35 text-primary hover:bg-primary/10 hover:text-primary gap-1.5 text-xs font-semibold"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Export PDF
+                  <ChevronDown className="w-3.5 h-3.5 transition-transform duration-200 group-data-[state=open]:rotate-180" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
+                  Pilih data yang diexport
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => handleExportPdf("all")}
+                  disabled={groupCounts.all === 0}
+                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
+                >
+                  <span className="flex items-center gap-2">
+                    <FileText className="w-3.5 h-3.5 text-primary" />
+                    Export Semua
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {groupCounts.all}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => handleExportPdf("matched")}
+                  disabled={groupCounts.matched === 0}
+                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
+                >
+                  <span className="flex items-center gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    Export Ada Cocok
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {groupCounts.matched}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => handleExportPdf("unmatched")}
+                  disabled={groupCounts.unmatched === 0}
+                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
+                >
+                  <span className="flex items-center gap-2">
+                    <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                    Export Kosong
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {groupCounts.unmatched}
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               type="button"
               variant="outline"
@@ -555,18 +642,66 @@ export default function CocokkanPending() {
               onChange={(e) => setDate(e.target.value)}
               className="h-10 flex-1 rounded-xl bg-card border-border text-xs tabular-nums dark:[&::-webkit-calendar-picker-indicator]:invert"
             />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={handleExportPdf}
-              disabled={filteredGroups.length === 0}
-              className="w-10 h-10 rounded-xl bg-card border-primary/35 text-primary shrink-0"
-              aria-label="Export PDF"
-              title="Export PDF"
-            >
-              <Download className="w-4 h-4" />
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  disabled={groupedMatches.length === 0}
+                  className="w-10 h-10 rounded-xl bg-card border-primary/35 text-primary shrink-0"
+                  aria-label="Export PDF"
+                  title="Export PDF"
+                >
+                  <Download className="w-4 h-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
+                  Pilih data yang diexport
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => handleExportPdf("all")}
+                  disabled={groupCounts.all === 0}
+                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
+                >
+                  <span className="flex items-center gap-2">
+                    <FileText className="w-3.5 h-3.5 text-primary" />
+                    Export Semua
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {groupCounts.all}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => handleExportPdf("matched")}
+                  disabled={groupCounts.matched === 0}
+                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
+                >
+                  <span className="flex items-center gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    Export Ada Cocok
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {groupCounts.matched}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => handleExportPdf("unmatched")}
+                  disabled={groupCounts.unmatched === 0}
+                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
+                >
+                  <span className="flex items-center gap-2">
+                    <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                    Export Kosong
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {groupCounts.unmatched}
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               type="button"
               variant="outline"
