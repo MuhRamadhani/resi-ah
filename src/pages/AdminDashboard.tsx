@@ -789,12 +789,9 @@ const AdminDashboard = () => {
         const src = (r as any).ocr_source as string | null | undefined;
         const st = (r as any).ocr_status as string | null | undefined;
         const isFailed = st === "OCR_FAILED";
-        const isTess = !isFailed && src === "TESSERACT";
-        const isAi = !isFailed && (src === "9ROUTER" || src === "LOVABLE_AI" || src === "GEMINI_LR");
-        if (ocrFilter === "belum") return !isFailed && !isTess && !isAi;
-        if (ocrFilter === "sudah") return isTess || isAi;
-        if (ocrFilter === "tesseract") return isTess;
-        if (ocrFilter === "ai") return isAi;
+        const isDone = !isFailed && (src === "TESSERACT" || src === "9ROUTER" || src === "LOVABLE_AI" || src === "GEMINI_LR");
+        if (ocrFilter === "sudah") return isDone;
+        if (ocrFilter === "belum") return !isFailed && !isDone;
         if (ocrFilter === "gagal") return isFailed;
         return true;
       });
@@ -1346,25 +1343,69 @@ const AdminDashboard = () => {
                       const src = (r as any).ocr_source as string | null | undefined;
                       const st = (r as any).ocr_status as string | null | undefined;
                       if (st === "OCR_FAILED") acc.gagal += 1;
-                      else if (src === "TESSERACT") { acc.tesseract += 1; acc.sudah += 1; }
-                      else if (src === "9ROUTER" || src === "LOVABLE_AI" || src === "GEMINI_LR") { acc.ai += 1; acc.sudah += 1; }
+                      else if (src === "TESSERACT" || src === "9ROUTER" || src === "LOVABLE_AI" || src === "GEMINI_LR") acc.sudah += 1;
                       else acc.belum += 1;
                       return acc;
                     },
-                    { belum: 0, sudah: 0, tesseract: 0, ai: 0, gagal: 0 }
+                    { sudah: 0, belum: 0, gagal: 0 }
                   );
+                  const options = [
+                    { value: "all", label: "Semua Data", count: receipts.length },
+                    { value: "sudah", label: "Sudah di OCR", count: counts.sudah },
+                    { value: "belum", label: "Belum di OCR", count: counts.belum },
+                    { value: "gagal", label: "Gagal di OCR", count: counts.gagal },
+                  ];
+                  const active = options.find((o) => o.value === ocrFilter) || options[0];
                   return (
-                    <Select value={ocrFilter} onValueChange={setOcrFilter}>
-                      <SelectTrigger className="bg-secondary/60 border-border text-foreground h-11 rounded-xl"><SelectValue /></SelectTrigger>
-                      <SelectContent className="bg-popover border-border">
-                        <SelectItem value="all">Semua OCR ({receipts.length})</SelectItem>
-                        <SelectItem value="belum">Belum di-OCR ({counts.belum})</SelectItem>
-                        <SelectItem value="sudah">Sudah di-OCR ({counts.sudah})</SelectItem>
-                        <SelectItem value="tesseract">Tesseract ({counts.tesseract})</SelectItem>
-                        <SelectItem value="ai">OCR AI ({counts.ai})</SelectItem>
-                        <SelectItem value="gagal">Gagal OCR ({counts.gagal})</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="group flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-border bg-secondary/60 px-3 text-sm text-foreground transition-colors hover:border-primary/40 focus:outline-none focus:ring-2 focus:ring-ring"
+                        >
+                          <span className="truncate font-medium">{active.label}</span>
+                          <span className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono text-xs font-semibold text-muted-foreground tabular-nums">
+                              {active.count}
+                            </span>
+                            <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
+                          </span>
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="start"
+                        className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[220px] p-1.5 bg-popover border-border"
+                      >
+                        {options.map((opt) => {
+                          const isSelected = active.value === opt.value;
+                          return (
+                            <DropdownMenuItem
+                              key={opt.value}
+                              onClick={() => setOcrFilter(opt.value)}
+                              className={`flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm cursor-pointer ${
+                                isSelected
+                                  ? "bg-primary/15 text-primary font-semibold focus:bg-primary/20 focus:text-primary"
+                                  : "text-foreground"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                                  {isSelected && <Check className="w-3.5 h-3.5" />}
+                                </span>
+                                <span className="truncate">{opt.label}</span>
+                              </span>
+                              <span
+                                className={`font-mono text-xs tabular-nums text-right min-w-[28px] shrink-0 ${
+                                  isSelected ? "text-primary font-bold" : "text-muted-foreground"
+                                }`}
+                              >
+                                {opt.count}
+                              </span>
+                            </DropdownMenuItem>
+                          );
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   );
                 })()}
               </div>

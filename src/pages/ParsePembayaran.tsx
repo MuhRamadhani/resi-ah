@@ -114,11 +114,13 @@ export default function ParsePembayaran() {
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
-  // Edit inline tag member / note per entri payment.
+  // Edit nama, no. rek, note di dalam modal Detail.
   const [editId, setEditId] = useState<string | null>(null);
-  const [editTag, setEditTag] = useState("");
+  const [editNama, setEditNama] = useState("");
+  const [editNorek, setEditNorek] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editSaving, setEditSaving] = useState(false);
+  const [quickWlAdding, setQuickWlAdding] = useState<string | null>(null);
   // Sort berdasarkan total_get. null = urutan default (terbaru dulu).
   const [sortTotal, setSortTotal] = useState<"desc" | "asc" | null>(null);
   // Sort berdasarkan status: null = semua, "pending" = pending dulu, "approved" = approved dulu.
@@ -451,42 +453,135 @@ export default function ParsePembayaran() {
 
   const startEdit = (entry: PaymentEntry) => {
     setEditId(entry.id);
-    setEditTag(entry.tag_phone || "");
+    setEditNama(entry.nama || "");
+    setEditNorek(entry.norek || "");
     setEditNote(entry.note || "");
   };
 
   const cancelEdit = () => {
     setEditId(null);
-    setEditTag("");
+    setEditNama("");
+    setEditNorek("");
     setEditNote("");
   };
 
-  // Simpan tag/note lalu biarkan server yang menilai ulang whitelist:
-  // kalau jadi tidak lolos, pesan Approved-nya dihapus dari WA; kalau jadi
-  // lolos, Approved dikirim. Status di kartu ikut menyesuaikan.
+  const normalizePhoneLocal = (p: string | null | undefined) => {
+    const d = (p || "").split("@")[0].replace(/\D/g, "");
+    if (!d) return "";
+    return d.startsWith("62") ? "0" + d.slice(2) : d;
+  };
+
+  const findWhitelistMatch = (phone: string | null | undefined) => {
+    const norm = normalizePhoneLocal(phone);
+    if (!norm) return null;
+    return whitelist.find((w) => normalizePhoneLocal(w.phone) === norm) || null;
+  };
+
+  const handleQuickWhitelist = async (entry: PaymentEntry) => {
+    const phone = normalizePhoneLocal(entry.tag_phone);
+    if (!phone) {
+      toast({
+        title: "Nomor HP tidak tersedia",
+        description: "Entri ini belum memiliki nomor tag member untuk dimasukkan ke whitelist.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const existing = findWhitelistMatch(phone);
+    if (existing) {
+      toast({
+        title: "Sudah ada di Whitelist",
+        description: `${existing.label || phone} (${existing.category})`,
+      });
+      return;
+    }
+    setQuickWlAdding(entry.id);
+    const label = entry.nama?.trim() || null;
+    const { error } = await supabase
+      .from("payment_whitelist")
+      .insert({ phone, label, category: "<500k" as WlCategory });
+    if (error) {
+      toast({
+        title: "Gagal menambahkan ke whitelist",
+        description: error.message,
+        variant: "destructive",
+      });
+    } else {
+      await fetchWhitelist();
+      toast({
+        title: "Berhasil masuk Whitelist",
+        description: `${label || phone} (${phone}) | Kategori <500k`,
+      });
+    }
+    setQuickWlAdding(null);
+  };
+
+  // Simpan Nama, No. Rek, dan Note dari dalam modal Detail.
   const handleEditSave = async () => {
     if (!editId) return;
     const entry = entries.find(e => e.id === editId);
+    const nextNama = editNama.trim();
+    const nextNorek = editNorek.trim();
+    const nextNote = editNote.trim();
+    const prevNama = (entry?.nama || "").trim();
+    const prevNorek = (entry?.norek || "").trim();
+    const namaOrNorekChanged = nextNama !== prevNama || nextNorek !== prevNorek;
+
     setEditSaving(true);
     try {
       const { data, error } = await supabase.functions.invoke("edit-payment", {
-        body: { entry_id: editId, tag_phone: editTag.trim(), note: editNote.trim() },
+        body: {
+          entry_id: editId,
+          tag_phone: entry?.tag_phone || "",
+          note: nextNote,
+          nama: nextNama,
+          norek: nextNorek,
+        },
       });
       if (error) {
         toast({ title: "Gagal menyimpan", description: error.message, variant: "destructive" });
       } else {
+        // Fallback update langsung jika fungsi server versi lama belum menyimpan nama/norek
+        let namaNorekWarning: string | null = null;
+        const updatedFields = (data as { updated_fields?: string[] } | null)?.updated_fields;
+        const handledByServer =
+          Array.isArray(updatedFields) &&
+          updatedFields.includes("nama") &&
+          updatedFields.includes("norek");
+        if (namaOrNorekChanged && !handledByServer) {
+          const { data: updatedRows, error: directErr } = await supabase
+            .from("payment_entries")
+            .update({ nama: nextNama || null, norek: nextNorek || null })
+            .eq("id", editId)
+            .select("id");
+          if (directErr || !updatedRows || updatedRows.length === 0) {
+            namaNorekWarning = "Note tersimpan. Perubahan Nama/No. Rek membutuhkan deploy ulang fungsi edit-payment atau izin UPDATE RLS.";
+          }
+        }
+
         const act = data?.action as "none" | "revoked" | "approved" | undefined;
-        setEntries(prev => prev.map(e => e.id === editId ? {
+        const nextApprovedAt = act === "revoked" ? null
+          : act === "approved" ? new Date().toISOString()
+          : entry?.approved_at ?? null;
+
+        const patchEntry = (e: PaymentEntry): PaymentEntry => e.id === editId ? {
           ...e,
-          tag_phone: editTag.trim() || null,
-          note: editNote.trim() || null,
-          approved_at: act === "revoked" ? null
-            : act === "approved" ? new Date().toISOString()
-            : e.approved_at,
-        } : e));
+          nama: nextNama || null,
+          norek: nextNorek || null,
+          note: nextNote || null,
+          approved_at: nextApprovedAt,
+        } : e;
+
+        setEntries(prev => prev.map(patchEntry));
+        setRawModalEntry(prev => prev && prev.id === editId ? patchEntry(prev) : prev);
         cancelEdit();
-        if (data?.warning) {
-          toast({ title: "Tersimpan dengan catatan", description: data.warning, variant: "destructive" });
+
+        if (data?.warning || namaNorekWarning) {
+          toast({
+            title: "Tersimpan dengan catatan",
+            description: data?.warning || namaNorekWarning || undefined,
+            variant: "destructive",
+          });
         } else {
           toast({
             title: act === "revoked" ? "Approved dibatalkan & pesan dihapus"
@@ -503,9 +598,15 @@ export default function ParsePembayaran() {
   };
 
   useEffect(() => {
-    if (!rawModalEntry) return;
+    if (!rawModalEntry) {
+      cancelEdit();
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setRawModalEntry(null);
+      if (e.key === "Escape") {
+        setRawModalEntry(null);
+        cancelEdit();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -776,7 +877,6 @@ export default function ParsePembayaran() {
                     const tagDisplay = displayTagMember(entry);
                     const isApproved = !!entry.approved_at;
                     const rawOpen = rawModalEntry?.id === entry.id;
-                    const editing = editId === entry.id;
                     const isChecked = selected.has(entry.id);
                     const expanded = mobileExpanded === entry.id;
                     const gName = groupName(entry);
@@ -878,109 +978,46 @@ export default function ParsePembayaran() {
                           </div>
                         </div>
 
-                        {/* Detail ringkas — baris padat, bukan grid label/value */}
+                        {/* Detail ringkas */}
                         <div className={`border-t border-border px-2 py-1.5 space-y-1 flex-1 text-[11px] ${
-                          expanded || editing ? "block" : "hidden sm:block"
+                          expanded ? "block" : "hidden sm:block"
                         }`}>
                           <Row label="No. Rek" value={entry.norek} mono />
                           {toNum(entry.potget) > 0 && (
                             <Row label="Potget" value={`Rp ${fmt(toNum(entry.potget))}`} />
                           )}
-                          {editing ? (
-                            /* Edit tag member & note. Setelah simpan, server
-                               menilai ulang whitelist dan menghapus/mengirim
-                               pesan Approved sesuai hasilnya. */
-                            <div className="space-y-1.5 py-0.5">
-                              <div>
-                                <span className="text-[10px] text-muted-foreground/80">Tag member</span>
-                                <Input
-                                  value={editTag}
-                                  onChange={e => setEditTag(e.target.value)}
-                                  onKeyDown={e => {
-                                    if (e.key === "Enter") handleEditSave();
-                                    if (e.key === "Escape") cancelEdit();
-                                  }}
-                                  placeholder="08xxx"
-                                  className="bg-secondary/60 border-border text-emerald-600 dark:text-emerald-400 font-mono placeholder:text-muted-foreground/70 text-[11px] h-7 mt-0.5 focus-visible:ring-primary/50"
-                                />
-                              </div>
-                              <div>
-                                <span className="text-[10px] text-muted-foreground/80">Note</span>
-                                <Input
-                                  value={editNote}
-                                  onChange={e => setEditNote(e.target.value)}
-                                  onKeyDown={e => {
-                                    if (e.key === "Enter") handleEditSave();
-                                    if (e.key === "Escape") cancelEdit();
-                                  }}
-                                  placeholder="Potlun / Opslun / 🆑 / Full"
-                                  className="bg-secondary/60 border-border text-foreground placeholder:text-muted-foreground/70 text-[11px] h-7 mt-0.5 focus-visible:ring-primary/50"
-                                />
-                              </div>
-                              <div className="flex items-center gap-1 pt-0.5">
-                                <Button
-                                  size="sm"
-                                  onClick={handleEditSave}
-                                  disabled={editSaving}
-                                  className="bg-primary hover:bg-primary/90 text-white h-6 px-2 gap-1 text-[10px] flex-1"
-                                >
-                                  <Check className="w-3 h-3" />
-                                  {editSaving ? "..." : "Simpan"}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={cancelEdit}
-                                  disabled={editSaving}
-                                  className="text-muted-foreground/80 hover:text-foreground h-6 px-2 text-[10px]"
-                                >
-                                  Batal
-                                </Button>
-                              </div>
-                            </div>
-                          ) : (
-                            entry.note && <Row label="Note" value={entry.note} />
-                          )}
+                          {entry.note && <Row label="Note" value={entry.note} />}
                           <Row label="Tanggal" value={fmtDate(entry.created_at)} />
                         </div>
 
                         {/* Footer: selalu sejajar di bagian bawah kartu */}
                         <div className={`mt-auto border-t border-border/60 ${
-                          expanded || editing ? "block" : "hidden sm:block"
+                          expanded ? "block" : "hidden sm:block"
                         }`}>
                           <div className="px-2 py-1.5 flex items-center justify-between gap-1">
-                            {entry.raw_text ? (
-                              <button
-                                type="button"
-                                onClick={() => setRawModalEntry(entry)}
-                                className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md text-[10px] font-semibold transition-colors select-none ${
-                                  rawOpen
-                                    ? "bg-primary/15 text-primary"
-                                    : "text-muted-foreground hover:text-primary hover:bg-primary/10"
-                                }`}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                cancelEdit();
+                                setRawModalEntry(entry);
+                              }}
+                              className={`inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-semibold transition-colors select-none ${
+                                rawOpen
+                                  ? "bg-primary/15 text-primary"
+                                  : "text-muted-foreground hover:text-primary hover:bg-primary/10"
+                              }`}
+                            >
+                              <motion.span
+                                animate={{ rotate: rawOpen ? 90 : 0 }}
+                                transition={{ duration: 0.2, ease: MOTION_EASE }}
+                                className="flex items-center"
                               >
-                                <motion.span
-                                  animate={{ rotate: rawOpen ? 90 : 0 }}
-                                  transition={{ duration: 0.2, ease: MOTION_EASE }}
-                                  className="flex items-center"
-                                >
-                                  <ChevronRight className="w-3 h-3" />
-                                </motion.span>
-                                <span>Teks asli</span>
-                              </button>
-                            ) : <span className="flex-1" />}
+                                <ChevronRight className="w-3 h-3" />
+                              </motion.span>
+                              <span>Detail</span>
+                            </button>
 
                             <div className="flex items-center gap-0.5 shrink-0">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-6 px-1.5 gap-1 text-[11px] rounded-md"
-                                onClick={() => editing ? cancelEdit() : startEdit(entry)}
-                                title="Edit tag member / note"
-                              >
-                                <Pencil className="w-3 h-3" />
-                                Edit
-                              </Button>
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -1290,118 +1327,283 @@ export default function ParsePembayaran() {
         </div>
       </div>
 
-      {/* Modal Teks Asli beranimasi (portal ke body agar selalu di tengah viewport) */}
+      {/* Modal Detail Payment beranimasi (portal ke body agar selalu di tengah viewport) */}
       {typeof document !== "undefined" &&
         createPortal(
           <AnimatePresence>
-            {rawModalEntry && rawModalEntry.raw_text && (
-              <motion.div
-                key="raw-modal-backdrop"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
-                className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-[3px]"
-                onClick={() => setRawModalEntry(null)}
-              >
-            <motion.div
-              key="raw-modal-card"
-              initial={{ opacity: 0, scale: 0.94, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 16 }}
-              transition={{ type: "spring", stiffness: 380, damping: 30 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-2xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden"
-            >
-              <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-border bg-accent/55">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-bold text-foreground truncate">
-                      {groupName(rawModalEntry)}
-                    </span>
-                    {rawModalEntry.bank && (
-                      <Badge className="text-[10px] bg-primary/12 text-primary border border-primary/25 px-1.5 py-0 font-semibold">
-                        {rawModalEntry.bank}
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground truncate mt-0.5">
-                    {rawModalEntry.nama || "Tanpa nama"}
-                    {toNum(rawModalEntry.total_get) > 0 && (
-                      <> · <span className="font-mono font-semibold text-primary">Rp {fmt(toNum(rawModalEntry.total_get))}</span></>
-                    )}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
+            {rawModalEntry && (() => {
+              const isEditingModal = editId === rawModalEntry.id;
+              const wlMatch = findWhitelistMatch(rawModalEntry.tag_phone);
+              const hasPhoneTag = !!normalizePhoneLocal(rawModalEntry.tag_phone);
+              return (
+                <motion.div
+                  key="raw-modal-backdrop"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-[3px]"
                   onClick={() => setRawModalEntry(null)}
-                  className="w-8 h-8 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary shrink-0"
-                  aria-label="Tutup"
                 >
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
+                  <motion.div
+                    key="raw-modal-card"
+                    initial={{ opacity: 0, scale: 0.94, y: 20 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95, y: 16 }}
+                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-md max-h-[90vh] flex flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden"
+                  >
+                    {/* Header */}
+                    <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-border bg-accent/55 shrink-0">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold text-foreground truncate">
+                            {groupName(rawModalEntry)}
+                          </span>
+                          {rawModalEntry.bank && (
+                            <Badge className="text-[10px] bg-primary/12 text-primary border border-primary/25 px-1.5 py-0 font-semibold">
+                              {rawModalEntry.bank}
+                            </Badge>
+                          )}
+                          <Badge className={`text-[10px] px-1.5 py-0 font-semibold border ${
+                            rawModalEntry.approved_at
+                              ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                              : "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25"
+                          }`}>
+                            {rawModalEntry.approved_at ? "Approved" : "Pending"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground truncate mt-0.5">
+                          {rawModalEntry.nama || "Tanpa nama"}
+                          {toNum(rawModalEntry.total_get) > 0 && (
+                            <> · <span className="font-mono font-semibold text-primary">Rp {fmt(toNum(rawModalEntry.total_get))}</span></>
+                          )}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setRawModalEntry(null)}
+                        className="w-8 h-8 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary shrink-0"
+                        aria-label="Tutup"
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
+                    </div>
 
-              <div className="p-4 space-y-3">
-                <div className="rounded-xl border border-border bg-secondary/75 overflow-hidden">
-                  <div className="flex items-center justify-between px-3 py-2 border-b border-border/70 bg-elevated/90">
-                    <span className="text-[11px] font-semibold text-muted-foreground">
-                      Pesan WhatsApp Asli
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyRaw(rawModalEntry.id, rawModalEntry.raw_text!)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                    >
-                      {copiedRaw === rawModalEntry.id ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          Tersalin
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          Salin
-                        </>
+                    {/* Body */}
+                    <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
+                      {/* Info / Edit Form */}
+                      <div className="rounded-xl border border-border bg-secondary/50 p-3 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                            {isEditingModal ? "Edit Data Payment" : "Detail Entri"}
+                          </span>
+                          {!isEditingModal && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => startEdit(rawModalEntry)}
+                              className="h-7 px-2.5 rounded-lg border-border text-xs gap-1 font-medium"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Edit
+                            </Button>
+                          )}
+                        </div>
+
+                        {isEditingModal ? (
+                          <div className="space-y-2.5">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-muted-foreground">Nama</label>
+                              <Input
+                                value={editNama}
+                                onChange={(e) => setEditNama(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") handleEditSave();
+                                  if (e.key === "Escape") cancelEdit();
+                                }}
+                                placeholder="Nama pemilik rekening"
+                                className="h-9 rounded-lg bg-card border-border text-xs"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-muted-foreground">No. Rek</label>
+                              <Input
+                                value={editNorek}
+                                onChange={(e) => setEditNorek(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") handleEditSave();
+                                  if (e.key === "Escape") cancelEdit();
+                                }}
+                                placeholder="Nomor rekening"
+                                className="h-9 rounded-lg bg-card border-border text-xs font-mono"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-muted-foreground">Note</label>
+                              <Input
+                                value={editNote}
+                                onChange={(e) => setEditNote(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") handleEditSave();
+                                  if (e.key === "Escape") cancelEdit();
+                                }}
+                                placeholder="Potlun / Opslun / Full"
+                                className="h-9 rounded-lg bg-card border-border text-xs"
+                              />
+                            </div>
+                            <div className="flex items-center justify-end gap-2 pt-1">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={cancelEdit}
+                                disabled={editSaving}
+                                className="h-8 px-3 rounded-lg border-border text-xs"
+                              >
+                                Batal
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={handleEditSave}
+                                disabled={editSaving}
+                                className="h-8 px-3.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs gap-1.5 font-semibold"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                {editSaving ? "Menyimpan..." : "Simpan"}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5 text-xs">
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-muted-foreground shrink-0">Nama</span>
+                              <span className="font-semibold text-foreground text-right truncate">
+                                {rawModalEntry.nama || "-"}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-muted-foreground shrink-0">No. Rek</span>
+                              <span className="font-mono font-medium text-foreground text-right truncate">
+                                {rawModalEntry.norek || "-"}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-muted-foreground shrink-0">Note</span>
+                              <span className="font-medium text-foreground text-right truncate">
+                                {rawModalEntry.note || "-"}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-muted-foreground shrink-0">No. HP</span>
+                              <span className="font-mono font-medium text-emerald-700 dark:text-emerald-300 text-right truncate">
+                                {normalizePhoneLocal(rawModalEntry.tag_phone) || "-"}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Quick Whitelist Action */}
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-foreground">Whitelist Member</p>
+                          <p className="text-[11px] text-muted-foreground truncate">
+                            {wlMatch
+                              ? `Terdaftar (${wlMatch.category})`
+                              : hasPhoneTag
+                                ? "Masukkan otomatis kategori <500k"
+                                : "Nomor HP belum tersedia"}
+                          </p>
+                        </div>
+                        {wlMatch ? (
+                          <Badge className="shrink-0 h-7 px-2.5 gap-1 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-semibold">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            Di Whitelist
+                          </Badge>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={!hasPhoneTag || quickWlAdding === rawModalEntry.id}
+                            onClick={() => handleQuickWhitelist(rawModalEntry)}
+                            className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 font-semibold shrink-0"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            {quickWlAdding === rawModalEntry.id ? "..." : "Whitelist"}
+                          </Button>
+                        )}
+                      </div>
+
+                      {/* Pesan WhatsApp Asli */}
+                      {rawModalEntry.raw_text && (
+                        <div className="rounded-xl border border-border bg-secondary/75 overflow-hidden">
+                          <div className="flex items-center justify-between px-3 py-2 border-b border-border/70 bg-elevated/90">
+                            <span className="text-[11px] font-semibold text-muted-foreground">
+                              Pesan WhatsApp Asli
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyRaw(rawModalEntry.id, rawModalEntry.raw_text!)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                            >
+                              {copiedRaw === rawModalEntry.id ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  Tersalin
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  Salin
+                                </>
+                              )}
+                            </button>
+                          </div>
+                          <pre className="p-3 text-xs text-foreground whitespace-pre-wrap break-words font-mono leading-relaxed max-h-[34vh] overflow-y-auto">
+                            {rawModalEntry.raw_text}
+                          </pre>
+                        </div>
                       )}
-                    </button>
-                  </div>
-                  <pre className="p-3 text-xs text-foreground whitespace-pre-wrap break-words font-mono leading-relaxed max-h-[55vh] overflow-y-auto">
-                    {rawModalEntry.raw_text}
-                  </pre>
-                </div>
+                    </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-muted-foreground tabular-nums">
-                    {fmtDate(rawModalEntry.created_at)}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => handleCopyRaw(rawModalEntry.id, rawModalEntry.raw_text!)}
-                      className="h-8 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 text-xs font-semibold"
-                    >
-                      {copiedRaw === rawModalEntry.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      {copiedRaw === rawModalEntry.id ? "Tersalin" : "Salin Teks"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setRawModalEntry(null)}
-                      className="h-8 rounded-xl border-border text-xs"
-                    >
-                      Tutup
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-              </motion.div>
-            )}
+                    {/* Footer */}
+                    <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-border bg-secondary/35 shrink-0">
+                      <span className="text-[11px] text-muted-foreground tabular-nums">
+                        {fmtDate(rawModalEntry.created_at)}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {rawModalEntry.raw_text && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleCopyRaw(rawModalEntry.id, rawModalEntry.raw_text!)}
+                            className="h-8 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 text-xs font-semibold"
+                          >
+                            {copiedRaw === rawModalEntry.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            {copiedRaw === rawModalEntry.id ? "Tersalin" : "Salin Teks"}
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setRawModalEntry(null)}
+                          className="h-8 rounded-xl border-border text-xs"
+                        >
+                          Tutup
+                        </Button>
+                      </div>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              );
+            })()}
           </AnimatePresence>,
           document.body
         )}

@@ -42,16 +42,21 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    const { entry_id, tag_phone, note } = await req.json();
+    const { entry_id, tag_phone, note, nama, norek } = await req.json();
     if (!entry_id) return json({ error: "entry_id required" }, 400);
     // Minimal satu field harus dikirim. undefined = tidak diubah.
-    if (tag_phone === undefined && note === undefined) {
-      return json({ error: "tag_phone atau note harus diisi" }, 400);
+    if (
+      tag_phone === undefined &&
+      note === undefined &&
+      nama === undefined &&
+      norek === undefined
+    ) {
+      return json({ error: "Minimal satu field harus diisi" }, 400);
     }
 
     const { data: entry, error: fetchErr } = await supabase
       .from("payment_entries")
-      .select("id, group_id, tag_phone, note, total_get, approved_at, approved_msg_id, key_json, message_json")
+      .select("id, group_id, tag_phone, note, nama, norek, total_get, approved_at, approved_msg_id, key_json, message_json")
       .eq("id", entry_id)
       .maybeSingle();
 
@@ -66,6 +71,8 @@ serve(async (req) => {
       patch.tag_jid = cleaned ? `${toIntl(cleaned)}@s.whatsapp.net` : null;
     }
     if (note !== undefined) patch.note = String(note).trim() || null;
+    if (nama !== undefined) patch.nama = String(nama).trim() || null;
+    if (norek !== undefined) patch.norek = String(norek).trim() || null;
 
     const { error: updErr } = await supabase
       .from("payment_entries")
@@ -163,6 +170,7 @@ serve(async (req) => {
     return json({
       success: true,
       action,
+      updated_fields: Object.keys(patch),
       should_be_approved: shouldBeApproved,
       matched: phoneInWhitelist ? "whitelist" : noteInWhitelist ? "note" : null,
       ...(warning ? { warning } : {}),
