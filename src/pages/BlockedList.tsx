@@ -9,6 +9,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Menu, ShieldX, Trash2, Plus, Loader2, Phone, User, LogOut, MessageCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import AdminSidebar from "@/components/AdminSidebar";
+import ThemeToggle from "@/components/ThemeToggle";
+import FullscreenToggle from "@/components/FullscreenToggle";
 
 type BlockedType = "name" | "phone" | "sender";
 
@@ -87,60 +89,58 @@ const BlockedList = () => {
   const senders = items.filter(i => i.type === "sender");
 
   return (
-    <div className="min-h-screen bg-[#0a0e1a] flex">
+    <div className="min-h-screen bg-background flex">
       <AdminSidebar variant="desktop" />
 
       {/* Main Content */}
       <div className="flex-1 lg:ml-56 flex flex-col min-h-screen">
-        {/* Top bar mobile */}
-        <header className="sticky top-0 z-20 bg-[#0a0e1a]/95 backdrop-blur border-b border-white/5 px-4 py-3 flex items-center justify-between lg:hidden">
-          <Sheet>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="sm" className="text-gray-400 hover:text-white">
-                <Menu className="w-5 h-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="p-0 w-56 bg-[#0f1424] border-white/5">
-              <SheetTitle className="sr-only">Menu Navigasi</SheetTitle>
-              <AdminSidebar variant="drawer" />
-            </SheetContent>
-          </Sheet>
-          <span className="text-sm font-semibold text-white">Daftar Blokir</span>
-          <Button variant="ghost" size="sm" className="text-gray-400 hover:text-red-400" onClick={logout}>
-            <LogOut className="w-4 h-4" />
-          </Button>
+        {/* Top bar mobile (unified style — menu is in bottom dock) */}
+        <header className="sticky top-0 z-20 bg-card/90 backdrop-blur-lg border-b border-border/80 px-4 h-14 flex items-center justify-between gap-3 lg:hidden">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-sm shadow-primary/20">
+              <ShieldX className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-[15px] font-bold text-foreground truncate leading-tight">Daftar Blokir</h1>
+              <p className="text-[11px] text-muted-foreground truncate leading-tight mt-0.5">Filter otomatis saat OCR</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <FullscreenToggle />
+            <ThemeToggle />
+          </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-6 space-y-6">
-          {/* Header */}
-          <div className="flex items-center gap-3">
+        <main className="flex-1 p-3.5 pb-24 md:p-6 md:pb-6 space-y-4 md:space-y-6">
+          {/* Header (desktop) */}
+          <div className="hidden lg:flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-red-500/10 flex items-center justify-center">
-              <ShieldX className="w-5 h-5 text-red-400" />
+              <ShieldX className="w-5 h-5 text-rose-600 dark:text-rose-400" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-white">Daftar Blokir</h1>
-              <p className="text-xs text-gray-400">Nama / nomor HP yang resinya akan otomatis dihapus saat OCR</p>
+              <h1 className="text-lg font-bold text-foreground">Daftar Blokir</h1>
+              <p className="text-xs text-muted-foreground">Nama / nomor HP yang resinya akan otomatis dihapus saat OCR</p>
             </div>
           </div>
 
           {/* Add Form */}
-          <Card className="bg-[#0f1424] border-white/5">
-            <CardHeader className="p-4 pb-3 border-b border-white/5">
-              <CardTitle className="text-sm font-semibold text-white flex items-center gap-2">
-                <Plus className="w-4 h-4 text-purple-400" />
+          <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
+            <CardHeader className="p-4 pb-3 border-b border-border">
+              <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <Plus className="w-4 h-4 text-primary" />
                 Tambah Blokir Baru
               </CardTitle>
             </CardHeader>
             <CardContent className="p-4">
               <div className="flex flex-col sm:flex-row gap-3">
                 {/* Type toggle */}
-                <div className="flex rounded-lg border border-white/10 overflow-hidden shrink-0">
+                <div className="flex rounded-lg border border-border overflow-hidden shrink-0">
                   <button
                     onClick={() => setType("name")}
                     className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors ${
                       type === "name"
-                        ? "bg-purple-500/20 text-purple-400"
-                        : "text-gray-400 hover:text-white hover:bg-white/5"
+                        ? "bg-primary/15 text-primary"
+                        : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
                     }`}
                   >
                     <User className="w-3.5 h-3.5" />
@@ -148,10 +148,10 @@ const BlockedList = () => {
                   </button>
                   <button
                     onClick={() => setType("sender")}
-                    className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors border-l border-white/10 ${
+                    className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors border-l border-border ${
                       type === "sender"
-                        ? "bg-green-500/20 text-green-400"
-                        : "text-gray-400 hover:text-white hover:bg-white/5"
+                        ? "bg-green-500/20 text-emerald-600 dark:text-emerald-400"
+                        : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
                     }`}
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
@@ -159,10 +159,10 @@ const BlockedList = () => {
                   </button>
                   <button
                     onClick={() => setType("phone")}
-                    className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors border-l border-white/10 ${
+                    className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors border-l border-border ${
                       type === "phone"
-                        ? "bg-blue-500/20 text-blue-400"
-                        : "text-gray-400 hover:text-white hover:bg-white/5"
+                        ? "bg-blue-500/20 text-sky-600 dark:text-sky-400"
+                        : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
                     }`}
                   >
                     <Phone className="w-3.5 h-3.5" />
@@ -179,19 +179,19 @@ const BlockedList = () => {
                   value={value}
                   onChange={e => setValue(e.target.value)}
                   onKeyDown={e => e.key === "Enter" && handleAdd()}
-                  className="bg-[#1a1f35] border-white/10 text-white placeholder:text-gray-500 text-sm"
+                  className="bg-secondary border-border text-foreground placeholder:text-muted-foreground/80 text-sm"
                 />
                 <Input
                   placeholder="Catatan (opsional)"
                   value={note}
                   onChange={e => setNote(e.target.value)}
                   onKeyDown={e => e.key === "Enter" && handleAdd()}
-                  className="bg-[#1a1f35] border-white/10 text-white placeholder:text-gray-500 text-sm"
+                  className="bg-secondary border-border text-foreground placeholder:text-muted-foreground/80 text-sm"
                 />
                 <Button
                   onClick={handleAdd}
                   disabled={adding || !value.trim()}
-                  className="bg-purple-600 hover:bg-purple-700 text-white shrink-0"
+                  className="bg-primary hover:bg-primary/90 text-white shrink-0"
                 >
                   {adding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                   <span className="ml-1">Tambah</span>
@@ -203,39 +203,39 @@ const BlockedList = () => {
           {/* Lists */}
           <div className="grid md:grid-cols-2 gap-4">
             {/* Blocked Names (OCR) */}
-            <Card className="bg-[#0f1424] border-white/5">
-              <CardHeader className="p-4 pb-3 border-b border-white/5">
-                <CardTitle className="text-sm font-semibold text-white flex items-center gap-2">
-                  <User className="w-4 h-4 text-orange-400" />
+            <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
+              <CardHeader className="p-4 pb-3 border-b border-border">
+                <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <User className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   Blokir Nama
-                  <span className="ml-auto text-xs font-normal text-gray-400 bg-white/5 px-2 py-0.5 rounded-full">
+                  <span className="ml-auto text-xs font-normal text-muted-foreground bg-secondary/70 px-2 py-0.5 rounded-full">
                     {names.length}
                   </span>
                 </CardTitle>
-                <p className="text-xs text-gray-500 mt-1">Berdasarkan nama hasil OCR resi</p>
+                <p className="text-xs text-muted-foreground/80 mt-1">Berdasarkan nama hasil OCR resi</p>
               </CardHeader>
               <CardContent className="p-0">
                 {loading ? (
-                  <div className="p-6 text-center text-gray-400 text-sm">Memuat...</div>
+                  <div className="p-6 text-center text-muted-foreground text-sm">Memuat...</div>
                 ) : names.length === 0 ? (
-                  <div className="p-6 text-center text-gray-500 text-sm">Belum ada nama yang diblokir</div>
+                  <div className="p-6 text-center text-muted-foreground/80 text-sm">Belum ada nama yang diblokir</div>
                 ) : (
-                  <div className="divide-y divide-white/5">
+                  <div className="divide-y divide-border">
                     {names.map(item => (
-                      <div key={item.id} className="flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors">
+                      <div key={item.id} className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/70 transition-colors">
                         <div className="w-7 h-7 rounded-full bg-orange-500/10 flex items-center justify-center shrink-0">
-                          <User className="w-3.5 h-3.5 text-orange-400" />
+                          <User className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-white truncate">{item.value}</p>
-                          {item.note && <p className="text-xs text-gray-500 truncate">{item.note}</p>}
+                          <p className="text-sm font-medium text-foreground truncate">{item.value}</p>
+                          {item.note && <p className="text-xs text-muted-foreground/80 truncate">{item.note}</p>}
                         </div>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-7 w-7 p-0 text-gray-500 hover:text-red-400 hover:bg-red-500/10 shrink-0"
+                              className="h-7 w-7 p-0 text-muted-foreground/80 hover:text-rose-600 dark:text-rose-400 hover:bg-red-500/10 shrink-0"
                               disabled={deletingId === item.id}
                             >
                               {deletingId === item.id
@@ -251,7 +251,7 @@ const BlockedList = () => {
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                              <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
+                              <AlertDialogCancel className="bg-transparent border-border text-foreground/85 hover:bg-secondary">Batal</AlertDialogCancel>
                               <AlertDialogAction onClick={() => handleDelete(item.id)} className="bg-red-600 text-white hover:bg-red-700">Hapus</AlertDialogAction>
                             </AlertDialogFooter>
                           </AlertDialogContent>
@@ -264,39 +264,39 @@ const BlockedList = () => {
             </Card>
 
             {/* Blocked Phones */}
-            <Card className="bg-[#0f1424] border-white/5">
-              <CardHeader className="p-4 pb-3 border-b border-white/5">
-                <CardTitle className="text-sm font-semibold text-white flex items-center gap-2">
-                  <Phone className="w-4 h-4 text-blue-400" />
+            <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
+              <CardHeader className="p-4 pb-3 border-b border-border">
+                <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <Phone className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                   Blokir No. HP
-                  <span className="ml-auto text-xs font-normal text-gray-400 bg-white/5 px-2 py-0.5 rounded-full">
+                  <span className="ml-auto text-xs font-normal text-muted-foreground bg-secondary/70 px-2 py-0.5 rounded-full">
                     {phones.length}
                   </span>
                 </CardTitle>
-                <p className="text-xs text-gray-500 mt-1">Resi diabaikan sebelum upload</p>
+                <p className="text-xs text-muted-foreground/80 mt-1">Resi diabaikan sebelum upload</p>
               </CardHeader>
               <CardContent className="p-0">
                 {loading ? (
-                  <div className="p-6 text-center text-gray-400 text-sm">Memuat...</div>
+                  <div className="p-6 text-center text-muted-foreground text-sm">Memuat...</div>
                 ) : phones.length === 0 ? (
-                  <div className="p-6 text-center text-gray-500 text-sm">Belum ada nomor yang diblokir</div>
+                  <div className="p-6 text-center text-muted-foreground/80 text-sm">Belum ada nomor yang diblokir</div>
                 ) : (
-                  <div className="divide-y divide-white/5">
+                  <div className="divide-y divide-border">
                     {phones.map(item => (
-                      <div key={item.id} className="flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors">
+                      <div key={item.id} className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/70 transition-colors">
                         <div className="w-7 h-7 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
-                          <Phone className="w-3.5 h-3.5 text-blue-400" />
+                          <Phone className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-white truncate">{item.value}</p>
-                          {item.note && <p className="text-xs text-gray-500 truncate">{item.note}</p>}
+                          <p className="text-sm font-medium text-foreground truncate">{item.value}</p>
+                          {item.note && <p className="text-xs text-muted-foreground/80 truncate">{item.note}</p>}
                         </div>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-7 w-7 p-0 text-gray-500 hover:text-red-400 hover:bg-red-500/10 shrink-0"
+                              className="h-7 w-7 p-0 text-muted-foreground/80 hover:text-rose-600 dark:text-rose-400 hover:bg-red-500/10 shrink-0"
                               disabled={deletingId === item.id}
                             >
                               {deletingId === item.id
@@ -312,7 +312,7 @@ const BlockedList = () => {
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                              <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
+                              <AlertDialogCancel className="bg-transparent border-border text-foreground/85 hover:bg-secondary">Batal</AlertDialogCancel>
                               <AlertDialogAction onClick={() => handleDelete(item.id)} className="bg-red-600 text-white hover:bg-red-700">Hapus</AlertDialogAction>
                             </AlertDialogFooter>
                           </AlertDialogContent>
@@ -325,39 +325,39 @@ const BlockedList = () => {
             </Card>
 
             {/* Blocked Senders (WA pushName) */}
-            <Card className="bg-[#0f1424] border-white/5 md:col-span-2">
-              <CardHeader className="p-4 pb-3 border-b border-white/5">
-                <CardTitle className="text-sm font-semibold text-white flex items-center gap-2">
-                  <MessageCircle className="w-4 h-4 text-green-400" />
+            <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none md:col-span-2">
+              <CardHeader className="p-4 pb-3 border-b border-border">
+                <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   Blokir Pengirim WA
-                  <span className="ml-auto text-xs font-normal text-gray-400 bg-white/5 px-2 py-0.5 rounded-full">
+                  <span className="ml-auto text-xs font-normal text-muted-foreground bg-secondary/70 px-2 py-0.5 rounded-full">
                     {senders.length}
                   </span>
                 </CardTitle>
-                <p className="text-xs text-gray-500 mt-1">Berdasarkan nama pengirim di WhatsApp — resi diabaikan sebelum upload</p>
+                <p className="text-xs text-muted-foreground/80 mt-1">Berdasarkan nama pengirim di WhatsApp — resi diabaikan sebelum upload</p>
               </CardHeader>
               <CardContent className="p-0">
                 {loading ? (
-                  <div className="p-6 text-center text-gray-400 text-sm">Memuat...</div>
+                  <div className="p-6 text-center text-muted-foreground text-sm">Memuat...</div>
                 ) : senders.length === 0 ? (
-                  <div className="p-6 text-center text-gray-500 text-sm">Belum ada pengirim WA yang diblokir</div>
+                  <div className="p-6 text-center text-muted-foreground/80 text-sm">Belum ada pengirim WA yang diblokir</div>
                 ) : (
-                  <div className="divide-y divide-white/5">
+                  <div className="divide-y divide-border">
                     {senders.map(item => (
-                      <div key={item.id} className="flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors">
+                      <div key={item.id} className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/70 transition-colors">
                         <div className="w-7 h-7 rounded-full bg-green-500/10 flex items-center justify-center shrink-0">
-                          <MessageCircle className="w-3.5 h-3.5 text-green-400" />
+                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-white truncate">{item.value}</p>
-                          {item.note && <p className="text-xs text-gray-500 truncate">{item.note}</p>}
+                          <p className="text-sm font-medium text-foreground truncate">{item.value}</p>
+                          {item.note && <p className="text-xs text-muted-foreground/80 truncate">{item.note}</p>}
                         </div>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-7 w-7 p-0 text-gray-500 hover:text-red-400 hover:bg-red-500/10 shrink-0"
+                              className="h-7 w-7 p-0 text-muted-foreground/80 hover:text-rose-600 dark:text-rose-400 hover:bg-red-500/10 shrink-0"
                               disabled={deletingId === item.id}
                             >
                               {deletingId === item.id
@@ -373,7 +373,7 @@ const BlockedList = () => {
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                              <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
+                              <AlertDialogCancel className="bg-transparent border-border text-foreground/85 hover:bg-secondary">Batal</AlertDialogCancel>
                               <AlertDialogAction onClick={() => handleDelete(item.id)} className="bg-red-600 text-white hover:bg-red-700">Hapus</AlertDialogAction>
                             </AlertDialogFooter>
                           </AlertDialogContent>

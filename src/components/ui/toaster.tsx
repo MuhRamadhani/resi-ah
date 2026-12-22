@@ -1,5 +1,13 @@
+import { CheckCircle2, AlertCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { Toast, ToastClose, ToastDescription, ToastProvider, ToastTitle, ToastViewport } from "@/components/ui/toast";
+import {
+  Toast,
+  ToastClose,
+  ToastDescription,
+  ToastProvider,
+  ToastTitle,
+  ToastViewport,
+} from "@/components/ui/toast";
 
 export function Toaster() {
   const { toasts } = useToast();
@@ -10,13 +18,25 @@ export function Toaster() {
         const isDestructive = variant === "destructive";
         return (
           <Toast key={id} variant={variant} {...props}>
-            {/* Left accent bar */}
-            <div className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${isDestructive ? "bg-gradient-to-b from-red-400 to-red-600" : "bg-gradient-to-b from-purple-400 to-blue-500"}`} />
-            <div className="grid gap-0.5 pl-2">
+            <div
+              className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                isDestructive
+                  ? "bg-rose-500/12 text-rose-600 dark:text-rose-400"
+                  : "bg-primary/12 text-primary"
+              }`}
+              aria-hidden="true"
+            >
+              {isDestructive ? (
+                <AlertCircle className="w-4 h-4" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
+            </div>
+            <div className="flex-1 min-w-0 grid gap-0.5 py-0.5">
               {title && <ToastTitle>{title}</ToastTitle>}
               {description && <ToastDescription>{description}</ToastDescription>}
+              {action && <div className="pt-2">{action}</div>}
             </div>
-            {action}
             <ToastClose />
           </Toast>
         );

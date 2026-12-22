@@ -14,15 +14,19 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Menu } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { LogOut, CheckCircle, XCircle, FileText, Filter, Search, X, Trash2, Loader2, RotateCcw, ArrowUpDown, RefreshCw, Pencil, Check, Users, ChevronDown, Copy, ExternalLink } from "lucide-react";
+import { LogOut, CheckCircle, XCircle, FileText, Filter, Search, X, Trash2, Loader2, RotateCcw, ArrowUpDown, RefreshCw, Pencil, Check, Users, ChevronDown, Copy, ExternalLink, Download, Clock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import ThemeToggle from "@/components/ThemeToggle";
+import FullscreenToggle from "@/components/FullscreenToggle";
 import AdminSidebar from "@/components/AdminSidebar";
 import LaporanMatchDialog from "@/components/LaporanMatchDialog";
+import { motion } from "framer-motion";
 import { ScanSearch, HardDrive } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
 import { runHybridOcr, runTesseractOcr, isValidNominal, isValidJam } from "@/lib/ocr/hybridOcr";
+import { exportReceiptsToPdf } from "@/lib/exportReceiptsPdf";
+import { AnimatedNumber, MOTION_EASE, SmoothSegmentedTabs } from "@/components/MotionPrimitives";
 
 declare global {
   interface Window {
@@ -53,6 +57,7 @@ const AdminDashboard = () => {
   const [deletingDay, setDeletingDay] = useState(false);
   const [deletingDuplicates, setDeletingDuplicates] = useState(false);
   const [hideDuplicates, setHideDuplicates] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState<"Pending" | "Approved" | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [editingNominal, setEditingNominal] = useState<string | null>(null);
   const [editNominalValue, setEditNominalValue] = useState("");
@@ -682,6 +687,82 @@ const AdminDashboard = () => {
     setDeletingDuplicates(false);
   };
 
+  // --- Export PDF (Pending / Approved, deduplicated across groups) ---
+  const handleExportPdf = async (targetStatus: "Pending" | "Approved") => {
+    setExportingPdf(targetStatus);
+    try {
+      const allRows: any[] = [];
+      const pageSize = 1000;
+      let from = 0;
+
+      while (true) {
+        let query = supabase
+          .from("receipts")
+          .select(`
+            id,
+            nama,
+            nomor_hp,
+            nominal,
+            jam_transfer,
+            keterangan,
+            status,
+            created_at,
+            ocr_source,
+            ocr_status,
+            receipt_wa_messages(group_name)
+          `)
+          .eq("status", targetStatus)
+          .order("created_at", { ascending: true })
+          .range(from, from + pageSize - 1);
+
+        if (dateFilter) {
+          query = query
+            .gte("created_at", `${dateFilter}T00:00:00+07:00`)
+            .lt("created_at", `${dateFilter}T23:59:59.999+07:00`);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        allRows.push(...data);
+        if (data.length < pageSize) break;
+        from += pageSize;
+      }
+
+      if (allRows.length === 0) {
+        toast({
+          title: `Tidak ada data ${targetStatus}`,
+          description: dateFilter
+            ? `Belum ada resi ${targetStatus} pada tanggal ${dateFilter}.`
+            : `Belum ada resi ${targetStatus} untuk diexport.`,
+        });
+        setExportingPdf(null);
+        return;
+      }
+
+      const { uniqueCount, duplicateCount } = exportReceiptsToPdf({
+        rows: allRows,
+        status: targetStatus,
+        dateFilter: dateFilter || undefined,
+      });
+
+      toast({
+        title: `PDF ${targetStatus} berhasil diunduh`,
+        description:
+          duplicateCount > 0
+            ? `${uniqueCount} resi unik (${duplicateCount} duplikat beda grup digabung menjadi 1).`
+            : `${uniqueCount} resi unik diexport.`,
+      });
+    } catch (e: any) {
+      toast({
+        title: "Gagal export PDF",
+        description: e?.message || "Terjadi kesalahan saat membuat PDF.",
+        variant: "destructive",
+      });
+    }
+    setExportingPdf(null);
+  };
+
   // --- Selection ---
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -731,41 +812,55 @@ const AdminDashboard = () => {
   // --- Helpers ---
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case "Approved": return <Badge className="bg-green-500/10 text-green-400 border-green-500/20">Approved</Badge>;
-      case "Rejected": return <Badge className="bg-red-500/10 text-red-400 border-red-500/20">Rejected</Badge>;
-      default: return <Badge className="bg-orange-500/10 text-orange-400 border-orange-500/20">Pending</Badge>;
+      case "Approved": return <Badge className="bg-green-500/10 text-emerald-600 dark:text-emerald-400 border-green-500/20">Approved</Badge>;
+      case "Rejected": return <Badge className="bg-red-500/10 text-rose-600 dark:text-rose-400 border-red-500/20">Rejected</Badge>;
+      default: return <Badge className="bg-orange-500/10 text-amber-600 dark:text-amber-400 border-orange-500/20">Pending</Badge>;
     }
   };
 
   const getOcrBadge = (r: Receipt) => {
     const src = (r as any).ocr_source as string | null | undefined;
     const status = (r as any).ocr_status as string | null | undefined;
-    // Always render a box — grey if not yet OCR'd, colored if done
     if (status === "OCR_FAILED") {
       return (
-        <span title="OCR Gagal" className="inline-flex items-center justify-center w-5 h-5 rounded border border-red-500/60 bg-red-500/10 shadow-[0_0_6px_rgba(239,68,68,0.4)]">
-          <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
+        <span
+          title="OCR Gagal"
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[10px] font-semibold whitespace-nowrap shrink-0"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
+          Gagal OCR
         </span>
       );
     }
     if (src === "TESSERACT") {
       return (
-        <span title="OCR: Tesseract" className="inline-flex items-center justify-center w-5 h-5 rounded border border-emerald-500/60 bg-emerald-500/10 shadow-[0_0_6px_rgba(16,185,129,0.4)]">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+        <span
+          title="Sudah di-OCR (Tesseract)"
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold whitespace-nowrap shrink-0"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+          OCR
         </span>
       );
     }
     if (src === "9ROUTER" || src === "LOVABLE_AI" || src === "GEMINI_LR") {
       return (
-        <span title={src === "GEMINI_LR" ? "OCR: LimitRouter" : "OCR: 9Router"} className="inline-flex items-center justify-center w-5 h-5 rounded border border-cyan-500/60 bg-cyan-500/10 shadow-[0_0_6px_rgba(6,182,212,0.4)]">
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+        <span
+          title={src === "GEMINI_LR" ? "Sudah di-OCR (LimitRouter)" : "Sudah di-OCR (AI)"}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[10px] font-semibold whitespace-nowrap shrink-0"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
+          OCR AI
         </span>
       );
     }
-    // Not yet OCR'd — grey box
     return (
-      <span title="Belum di-OCR" className="inline-flex items-center justify-center w-5 h-5 rounded border border-white/20 bg-white/5">
-        <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
+      <span
+        title="Belum di-OCR"
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-border bg-secondary/80 text-muted-foreground text-[10px] font-medium whitespace-nowrap shrink-0"
+      >
+        <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50 shrink-0" />
+        Belum OCR
       </span>
     );
   };
@@ -802,21 +897,21 @@ const AdminDashboard = () => {
   const MobileRow = ({ r }: { r: Receipt }) => {
     const d = new Date(r.created_at);
     const statusCfg = r.status === "Approved"
-      ? { pill: "bg-green-500/10 border-green-500/20 text-green-400", dot: "bg-green-400" }
+      ? { pill: "bg-green-500/10 border-green-500/20 text-emerald-600 dark:text-emerald-400", dot: "bg-green-400" }
       : r.status === "Rejected"
-      ? { pill: "bg-red-500/10 border-red-500/20 text-red-400", dot: "bg-red-400" }
-      : { pill: "bg-orange-500/10 border-orange-500/20 text-orange-400", dot: "bg-orange-400" };
+      ? { pill: "bg-red-500/10 border-red-500/20 text-rose-600 dark:text-rose-400", dot: "bg-red-400" }
+      : { pill: "bg-orange-500/10 border-orange-500/20 text-amber-600 dark:text-amber-400", dot: "bg-orange-400" };
 
     return (
-      <div className={`px-3 py-3 border-b border-white/5 ${selectedIds.has(r.id) ? "bg-purple-500/5" : ""}`}>
+      <div className={`px-3 py-3 border-b border-border ${selectedIds.has(r.id) ? "bg-primary/5" : ""}`}>
         {/* Baris 1: checkbox + nama/grup + status pill + thumbnail */}
         <div className="flex items-start gap-2">
-          <Checkbox checked={selectedIds.has(r.id)} onCheckedChange={() => toggleSelect(r.id)} className="border-white/20 mt-0.5 shrink-0" />
+          <Checkbox checked={selectedIds.has(r.id)} onCheckedChange={() => toggleSelect(r.id)} className="border-border mt-0.5 shrink-0" />
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white truncate">{r.nama || r.nomor_hp}</p>
-                <p className="text-xs text-gray-400 truncate">
+                <p className="text-sm font-semibold text-foreground truncate">{r.nama || r.nomor_hp}</p>
+                <p className="text-xs text-muted-foreground truncate mt-0.5">
                   {getGroupName(r.keterangan, (r as any).receipt_wa_messages?.[0]?.group_name)}
                 </p>
               </div>
@@ -830,7 +925,7 @@ const AdminDashboard = () => {
                     const url = await fetchImageUrl(r.id);
                     if (url) setPreviewImage(getImageProxyUrl(url));
                   }} 
-                  className="shrink-0 px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+                  className="shrink-0 px-2 py-1 rounded bg-secondary/70 hover:bg-secondary border border-border transition-colors"
                   title="Lihat gambar"
                 >
                   <span className="text-xs text-white">👁️</span>
@@ -838,33 +933,33 @@ const AdminDashboard = () => {
               </div>
             </div>
 
-            {/* Baris 2: Nominal + Tanggal */}
-            <div className="flex items-center gap-3 mt-1.5">
-              <span className="text-xs text-gray-400">Nominal:</span>
-              {ocrProcessing.has(r.id) ? (
-                <span className="flex items-center gap-1 text-purple-400 text-xs"><Loader2 className="w-3 h-3 animate-spin" />Membaca...</span>
+            {/* Baris 2: Nominal + Tanggal | OCR badge di kanan */}
+            <div className="flex items-center justify-between gap-2 mt-2">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                {ocrProcessing.has(r.id) ? (
+                <span className="flex items-center gap-1 text-primary text-xs"><Loader2 className="w-3 h-3 animate-spin" />Membaca...</span>
               ) : editingNominal === r.id ? (
                 <div className="flex items-center gap-1">
                   <input
                     type="number"
-                    className="w-24 px-1.5 py-0.5 rounded bg-[#0a0e1a] text-white border border-white/20 text-xs"
+                    className="w-24 px-1.5 py-0.5 rounded bg-background text-foreground border border-border text-xs"
                     value={editNominalValue}
                     onChange={(e) => setEditNominalValue(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") saveNominal(r.id); if (e.key === "Escape") setEditingNominal(null); }}
                     autoFocus
                   />
-                  <button onClick={() => saveNominal(r.id)}><Check className="w-3 h-3 text-green-400" /></button>
-                  <button onClick={() => setEditingNominal(null)}><X className="w-3 h-3 text-gray-400" /></button>
+                  <button onClick={() => saveNominal(r.id)}><Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /></button>
+                  <button onClick={() => setEditingNominal(null)}><X className="w-3 h-3 text-muted-foreground" /></button>
                 </div>
               ) : (
                 <div className="flex items-center gap-1.5">
-                  <button className="flex items-center gap-1 text-xs font-medium text-white" onClick={() => startEditNominal(r)}>
+                  <button className="flex items-center gap-1 text-xs font-semibold text-foreground tabular-nums" onClick={() => startEditNominal(r)}>
                     {formatCurrency(r.nominal)} <Pencil className="w-3 h-3 opacity-40" />
                   </button>
                   {r.nominal > 0 && (
                     <button
                       title="Cari di Transaksi Masuk"
-                      className="text-gray-500 hover:text-blue-400 transition-colors"
+                      className="text-muted-foreground/80 hover:text-sky-600 dark:text-sky-400 transition-colors"
                       onClick={() => navigate(`/admin/transactions?q=${r.nominal}&date=${dateFilter}`)}
                     >
                       <ExternalLink className="w-3 h-3" />
@@ -872,9 +967,10 @@ const AdminDashboard = () => {
                   )}
                 </div>
               )}
-              <span className="text-gray-500">·</span>
-              <span className="text-xs text-gray-400">{formatDate(r.created_at)}</span>
-              <span className="text-xs text-gray-500">{r.jam_transfer || d.toLocaleTimeString("id-ID", { hour12: false })}</span>
+              <span className="text-muted-foreground/80">·</span>
+              <span className="text-xs text-muted-foreground/80 tabular-nums">{r.jam_transfer || d.toLocaleTimeString("id-ID", { hour12: false })}</span>
+              </div>
+              {getOcrBadge(r)}
             </div>
 
             {/* Baris 3: Tombol aksi */}
@@ -883,7 +979,7 @@ const AdminDashboard = () => {
                 onClick={() => handleReOcr(r)}
                 disabled={ocrProcessing.has(r.id)}
                 title="Re-OCR"
-                className="flex items-center gap-1 h-7 px-2 rounded border border-white/20 text-gray-300 hover:bg-white/10 text-xs transition-colors disabled:opacity-50"
+                className="flex items-center gap-1 h-7 px-2 rounded border border-border text-foreground/85 hover:bg-secondary text-xs transition-colors disabled:opacity-50"
               >
                 {ocrProcessing.has(r.id) ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />}
                 <span>Re-OCR</span>
@@ -906,18 +1002,18 @@ const AdminDashboard = () => {
               )}
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <button title="Hapus" className="flex items-center gap-1 h-7 px-2 rounded border border-red-500/30 text-red-400 hover:bg-red-500/10 text-xs transition-colors">
+                  <button title="Hapus" className="flex items-center gap-1 h-7 px-2 rounded border border-red-500/30 text-rose-600 dark:text-rose-400 hover:bg-red-500/10 text-xs transition-colors">
                     <Trash2 className="w-3 h-3" />
                   </button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle className="text-white">Hapus Resi?</AlertDialogTitle>
-                    <AlertDialogDescription className="text-gray-400">Resi dari <strong className="text-white">{r.nama}</strong> sebesar {formatCurrency(r.nominal)} akan dihapus permanen.</AlertDialogDescription>
+                    <AlertDialogTitle className="text-foreground">Hapus Resi?</AlertDialogTitle>
+                    <AlertDialogDescription className="text-muted-foreground">Resi dari <strong className="text-foreground">{r.nama}</strong> sebesar {formatCurrency(r.nominal)} akan dihapus permanen.</AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => deleteReceipt(r.id)} className="bg-red-600 text-white hover:bg-red-700">Hapus</AlertDialogAction>
+                    <AlertDialogCancel>Batal</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => deleteReceipt(r.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Hapus</AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
@@ -930,14 +1026,14 @@ const AdminDashboard = () => {
 
   // --- Mobile Card (tidak dipakai lagi di dashboard, disimpan sebagai referensi) ---
   const ReceiptCard = ({ r }: { r: Receipt }) => (
-    <Card className="mb-3 bg-[#1a1f35] border-white/10">
+    <Card className="mb-3 bg-secondary border-border">
       <CardContent className="p-4 space-y-3">
         <div className="flex items-start gap-2">
-          <Checkbox checked={selectedIds.has(r.id)} onCheckedChange={() => toggleSelect(r.id)} className="mt-1 border-white/20" />
+          <Checkbox checked={selectedIds.has(r.id)} onCheckedChange={() => toggleSelect(r.id)} className="mt-1 border-border" />
           <div className="flex-1">
             <div className="flex items-start justify-between">
               <div>
-                <p className="font-semibold text-white">{r.nomor_hp}</p>
+                <p className="font-semibold text-foreground">{r.nomor_hp}</p>
               </div>
               <div className="flex items-center gap-1 flex-wrap justify-end">{getOcrBadge(r)}{getStatusBadge(r.status)}</div>
             </div>
@@ -945,44 +1041,44 @@ const AdminDashboard = () => {
         </div>
         <div className="grid grid-cols-2 gap-2 text-sm">
           <div>
-            <span className="text-gray-400">Nominal:</span>
+            <span className="text-muted-foreground">Nominal:</span>
             {ocrProcessing.has(r.id) ? (
-              <p className="font-medium flex items-center gap-1 text-purple-400"><Loader2 className="w-3 h-3 animate-spin" />Membaca resi...</p>
+              <p className="font-medium flex items-center gap-1 text-primary"><Loader2 className="w-3 h-3 animate-spin" />Membaca resi...</p>
             ) : editingNominal === r.id ? (
               <div className="flex items-center gap-1 mt-1">
                 <Input
-                  className="h-7 w-28 text-xs bg-[#0a0e1a] border-white/20 text-white"
+                  className="h-7 w-28 text-xs bg-background border-border text-foreground"
                   value={editNominalValue}
                   onChange={(e) => setEditNominalValue(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") saveNominal(r.id); if (e.key === "Escape") setEditingNominal(null); }}
                   autoFocus
                 />
-                <Button size="sm" variant="ghost" className="h-7 px-1 hover:bg-white/10" onClick={() => saveNominal(r.id)}><Check className="w-3 h-3 text-green-400" /></Button>
-                <Button size="sm" variant="ghost" className="h-7 px-1 hover:bg-white/10" onClick={() => setEditingNominal(null)}><X className="w-3 h-3 text-gray-400" /></Button>
+                <Button size="sm" variant="ghost" className="h-7 px-1 hover:bg-secondary" onClick={() => saveNominal(r.id)}><Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /></Button>
+                <Button size="sm" variant="ghost" className="h-7 px-1 hover:bg-secondary" onClick={() => setEditingNominal(null)}><X className="w-3 h-3 text-muted-foreground" /></Button>
               </div>
             ) : (
-              <button className="font-medium flex items-center gap-1 text-white" onClick={() => startEditNominal(r)}>
+              <button className="font-semibold flex items-center gap-1 text-foreground tabular-nums" onClick={() => startEditNominal(r)}>
                 {formatCurrency(r.nominal)} <Pencil className="w-3 h-3 opacity-40" />
               </button>
             )}
           </div>
           <div>
-            <span className="text-gray-400">Jam:</span>
+            <span className="text-muted-foreground">Jam:</span>
             {ocrProcessing.has(r.id) ? (
-              <p className="font-medium flex items-center gap-1 text-purple-400"><Loader2 className="w-3 h-3 animate-spin" />...</p>
+              <p className="font-medium flex items-center gap-1 text-primary"><Loader2 className="w-3 h-3 animate-spin" />...</p>
             ) : (
-              <p className="font-medium text-white">{r.jam_transfer}</p>
+              <p className="font-medium text-foreground">{r.jam_transfer}</p>
             )}
           </div>
           <div>
-            <span className="text-gray-400">Tanggal:</span>
-            <p className="font-medium text-white">{formatDate(r.created_at)}</p>
+            <span className="text-muted-foreground">Tanggal:</span>
+            <p className="font-medium text-foreground">{formatDate(r.created_at)}</p>
           </div>
         </div>
         {r.keterangan && (
           <div className="text-sm">
-            <span className="text-gray-400">Keterangan:</span>
-              <p className="text-white">
+            <span className="text-muted-foreground">Keterangan:</span>
+              <p className="text-foreground">
                 {getGroupName(r.keterangan)}
               </p>
           </div>
@@ -993,30 +1089,30 @@ const AdminDashboard = () => {
               const url = await fetchImageUrl(r.id);
               if (url) setPreviewImage(getImageProxyUrl(url));
             }} 
-            className="shrink-0 px-3 py-2 rounded bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+            className="shrink-0 px-3 py-2 rounded bg-secondary/70 hover:bg-secondary border border-border transition-colors"
             title="Lihat gambar"
           >
             <span className="text-sm">👁️ Lihat</span>
           </button>
           <div className="flex-1 grid grid-cols-2 gap-1.5">
-            <Button size="sm" variant="outline" className="h-8 px-2 text-xs border-white/20 text-gray-300 hover:bg-white/10" onClick={() => handleReOcr(r)} disabled={ocrProcessing.has(r.id)}>
+            <Button size="sm" variant="outline" className="h-8 px-2 text-xs border-border text-foreground/85 hover:bg-secondary" onClick={() => handleReOcr(r)} disabled={ocrProcessing.has(r.id)}>
               {ocrProcessing.has(r.id) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
               <span className="ml-1">Re-OCR</span>
             </Button>
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button size="sm" variant="outline" className="h-8 px-2 text-xs border-red-500/30 text-red-400 hover:bg-red-500/10">
+                <Button size="sm" variant="outline" className="h-8 px-2 text-xs border-red-500/30 text-rose-600 dark:text-rose-400 hover:bg-red-500/10">
                   <Trash2 className="w-3.5 h-3.5" /><span className="ml-1">Hapus</span>
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle className="text-white">Hapus Resi?</AlertDialogTitle>
-                  <AlertDialogDescription className="text-gray-400">Resi dari <strong className="text-white">{r.nama}</strong> sebesar {formatCurrency(r.nominal)} akan dihapus permanen.</AlertDialogDescription>
+                  <AlertDialogTitle className="text-foreground">Hapus Resi?</AlertDialogTitle>
+                  <AlertDialogDescription className="text-muted-foreground">Resi dari <strong className="text-foreground">{r.nama}</strong> sebesar {formatCurrency(r.nominal)} akan dihapus permanen.</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => deleteReceipt(r.id)} className="bg-red-600 text-white hover:bg-red-700">Hapus</AlertDialogAction>
+                  <AlertDialogCancel>Batal</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => deleteReceipt(r.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Hapus</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
@@ -1037,93 +1133,196 @@ const AdminDashboard = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#0a0e1a] flex overflow-x-hidden">
+    <div className="min-h-screen bg-background flex overflow-x-hidden">
       <AdminSidebar />
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 lg:ml-56">
-        <header className="bg-[#0f1424] border-b border-white/5 sticky top-0 z-10">
-          <div className="px-4 py-3 md:px-6 md:py-4 flex items-center gap-3">
-            {/* Hamburger (mobile only) */}
-            <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-              <SheetTrigger asChild>
-                <button className="lg:hidden shrink-0 flex items-center justify-center w-9 h-9 rounded-lg border border-white/10 bg-white/5 text-gray-300 hover:bg-white/10 transition-colors" aria-label="Menu">
-                  <Menu className="w-5 h-5" />
-                </button>
-              </SheetTrigger>
-              <SheetContent side="left" className="w-64 p-0 bg-[#0f1424] border-white/10">
-                <SheetTitle className="sr-only">Menu Navigasi</SheetTitle>
-                <AdminSidebar variant="drawer" onNavigate={() => setMobileNavOpen(false)} />
-              </SheetContent>
-            </Sheet>
-
-            {/* Logo tile (mobile only) */}
-            <div className="lg:hidden shrink-0 w-9 h-9 rounded-lg bg-gradient-to-br from-purple-500 to-blue-600 flex items-center justify-center">
-              <CheckCircle className="w-5 h-5 text-white" />
+        <header className="bg-card/85 backdrop-blur-lg border-b border-border/80 sticky top-0 z-20">
+          <div className="px-4 py-3 md:px-6 md:py-4 flex items-center gap-3 h-14 md:h-auto">
+            {/* Brand mark (mobile only — menu sits in bottom tab bar for thumb reach) */}
+            <div className="lg:hidden shrink-0 w-9 h-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-sm shadow-primary/20">
+              <CheckCircle className="w-5 h-5" />
             </div>
 
             <div className="flex-1 min-w-0">
-              <h1 className="text-base md:text-xl font-bold text-white truncate">Dashboard Validasi Resi</h1>
-              <p className="text-[11px] md:text-sm text-gray-400 mt-0.5 truncate">Selamat datang kembali, <span className="text-white font-medium">Admin AH</span> 👋</p>
+              <h1 className="text-[15px] md:text-xl font-bold text-foreground tracking-tight truncate leading-tight">
+                Dashboard Validasi
+              </h1>
+              <p className="text-[11px] md:text-xs text-muted-foreground truncate leading-tight mt-0.5">
+                Halo, <span className="text-foreground font-medium">Admin AH</span>
+              </p>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {/* Kalender: ikon saja di mobile, chip lengkap di desktop */}
-              <div className="sm:hidden flex items-center justify-center w-9 h-9 rounded-lg border border-white/10 bg-white/5 text-gray-300">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-xl bg-secondary/70 border border-border/80 text-muted-foreground text-xs">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <rect x="3" y="4" width="18" height="18" rx="2" ry="2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                   <line x1="16" y1="2" x2="16" y2="6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                   <line x1="8" y1="2" x2="8" y2="6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                   <line x1="3" y1="10" x2="21" y2="10" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
+                <span className="text-foreground font-medium tabular-nums">
+                  {new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
+                </span>
               </div>
-              <div className="hidden sm:flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white/5 border border-white/10 text-gray-300 text-sm">
-                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  <line x1="16" y1="2" x2="16" y2="6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  <line x1="8" y1="2" x2="8" y2="6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  <line x1="3" y1="10" x2="21" y2="10" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-                <span className="text-white font-medium">{new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</span>
+              <FullscreenToggle />
+              <div className="lg:hidden">
+                <ThemeToggle />
               </div>
             </div>
           </div>
         </header>
 
-      <main className="px-4 py-4 md:px-6 md:py-6 space-y-4 md:space-y-5 pb-6">
+      <main className="px-3.5 py-3.5 md:px-6 md:py-6 space-y-4 md:space-y-5 pb-6 max-w-[1600px] mx-auto">
+        {/* KPI Stats — compact 3-up numeric strip on mobile, roomy horizontal cards on desktop */}
+        <div className="grid grid-cols-3 gap-2 md:gap-4">
+          {(() => {
+            const total = receipts.length;
+            const pendingCount = receipts.filter(r => r.status === "Pending").length;
+            const approvedCount = receipts.filter(r => r.status === "Approved").length;
+            const rejectedCount = receipts.filter(r => r.status === "Rejected").length;
+            const pctPending  = total > 0 ? Math.round((pendingCount  / total) * 100) : 0;
+            const pctApproved = total > 0 ? Math.round((approvedCount / total) * 100) : 0;
+            const pctRejected = total > 0 ? Math.round((rejectedCount / total) * 100) : 0;
+            const kpis = [
+              {
+                key: "Pending",
+                count: pendingCount,
+                pct: pctPending,
+                label: "Pending",
+                desc: "Menunggu cek",
+                textColor: "text-amber-600 dark:text-amber-400",
+                iconBg: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+                activeRing: statusFilter === "Pending" ? "border-amber-500/70 ring-2 ring-amber-500/15" : "border-border/80 hover:border-amber-500/40",
+                barColor: "bg-amber-500",
+                icon: (
+                  <svg className="w-4 h-4 md:w-5 md:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                ),
+              },
+              {
+                key: "Approved",
+                count: approvedCount,
+                pct: pctApproved,
+                label: "Approved",
+                desc: "Disetujui",
+                textColor: "text-emerald-600 dark:text-emerald-400",
+                iconBg: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+                activeRing: statusFilter === "Approved" ? "border-emerald-500/70 ring-2 ring-emerald-500/15" : "border-border/80 hover:border-emerald-500/40",
+                barColor: "bg-emerald-500",
+                icon: <CheckCircle className="w-4 h-4 md:w-5 md:h-5" />,
+              },
+              {
+                key: "Rejected",
+                count: rejectedCount,
+                pct: pctRejected,
+                label: "Rejected",
+                desc: "Ditolak",
+                textColor: "text-rose-600 dark:text-rose-400",
+                iconBg: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
+                activeRing: statusFilter === "Rejected" ? "border-rose-500/70 ring-2 ring-rose-500/15" : "border-border/80 hover:border-rose-500/40",
+                barColor: "bg-rose-500",
+                icon: <XCircle className="w-4 h-4 md:w-5 md:h-5" />,
+              },
+            ];
+            return kpis.map((kpi, idx) => (
+              <motion.button
+                key={kpi.key}
+                type="button"
+                onClick={() => setStatusFilter(statusFilter === kpi.key ? "all" : kpi.key)}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3, delay: idx * 0.05, ease: MOTION_EASE }}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
+                className={`text-left card-elevated transition-all overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${kpi.activeRing}`}
+              >
+                <div className="p-3 md:p-5">
+                  <div className="flex items-start justify-between gap-2 md:items-center md:gap-4">
+                    <div className={`hidden sm:flex w-10 h-10 md:w-12 md:h-12 rounded-2xl items-center justify-center shrink-0 ${kpi.iconBg}`}>
+                      {kpi.icon}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[11px] md:text-xs font-semibold text-muted-foreground leading-tight truncate">
+                        {kpi.label}
+                      </p>
+                      <p className={`font-mono text-2xl sm:text-3xl md:text-4xl font-bold leading-tight mt-0.5 ${kpi.textColor}`}>
+                        <AnimatedNumber value={kpi.count} />
+                      </p>
+                      <p className="hidden md:block text-xs text-muted-foreground mt-0.5">{kpi.desc}</p>
+                    </div>
+                    <span className={`font-mono text-[11px] md:text-sm font-semibold tabular-nums shrink-0 ${kpi.textColor}`}>
+                      {kpi.pct}%
+                    </span>
+                  </div>
+                  <div className="mt-2.5 md:mt-3.5 h-1.5 w-full rounded-full bg-secondary overflow-hidden">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${kpi.pct}%` }}
+                      transition={{ duration: 0.55, delay: 0.12 + idx * 0.06, ease: MOTION_EASE }}
+                      className={`h-full rounded-full ${kpi.barColor}`}
+                    />
+                  </div>
+                </div>
+              </motion.button>
+            ));
+          })()}
+        </div>
+
         {/* Filters */}
-        <Card className="bg-[#0f1424] border-2 border-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.15)]">
-          <CardContent className="p-4 md:py-5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-white mb-4">
-              <div className="flex items-center justify-center w-7 h-7 rounded-md bg-purple-500/10">
-                <Filter className="w-4 h-4 text-purple-400" />
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: 0.08, ease: MOTION_EASE }}
+        >
+        <Card className="card-elevated overflow-hidden">
+          <CardContent className="p-3.5 md:p-5 space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-primary/12 text-primary">
+                  <Filter className="w-3.5 h-3.5" />
+                </div>
+                <span>Filter &amp; Pencarian</span>
               </div>
-              <span>Filter & Pencarian</span>
+              <SmoothSegmentedTabs
+                layoutId="dashboard-status-filter"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                className="w-full sm:w-auto justify-between sm:justify-start"
+                options={[
+                  { value: "all", label: "Semua", count: receipts.length },
+                  { value: "Pending", label: "Pending", count: receipts.filter(r => r.status === "Pending").length, accent: "warning" },
+                  { value: "Approved", label: "Approved", count: receipts.filter(r => r.status === "Approved").length, accent: "success" },
+                  { value: "Rejected", label: "Rejected", count: receipts.filter(r => r.status === "Rejected").length, accent: "destructive" },
+                ]}
+              />
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-              <div className="space-y-2 col-span-2 sm:col-span-1">
-                <label className="text-xs font-medium text-gray-400">Cari Nama / No. HP</label>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3.5">
+              <div className="space-y-1.5 sm:col-span-1">
+                <label className="text-xs font-medium text-muted-foreground">Cari Nama / No. HP</label>
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
-                  <Input className="pl-9 bg-[#1a1f35] border-white/10 text-white placeholder:text-gray-500 focus:border-purple-500/50 transition-colors h-10" placeholder="Ketik nama atau nomor HP..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input className="pl-10 bg-secondary/60 border-border text-foreground placeholder:text-muted-foreground/70 focus-visible:ring-primary h-11 rounded-xl" placeholder="Ketik nama atau nomor HP..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
                 </div>
               </div>
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-gray-400">Tanggal</label>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-muted-foreground">Tanggal</label>
                 <div className="relative">
                   <Input 
                     type="date" 
-                    className="bg-[#1a1f35] border-white/10 text-white focus:border-purple-500/50 transition-colors h-10 pr-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:w-4 [&::-webkit-calendar-picker-indicator]:h-4 [&::-webkit-calendar-picker-indicator]:filter [&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:brightness-[0.8] [&::-webkit-calendar-picker-indicator]:contrast-[1.5]" 
+                    className="bg-secondary/60 border-border text-foreground focus-visible:ring-primary h-11 rounded-xl pr-10 tabular-nums [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-70 dark:[&::-webkit-calendar-picker-indicator]:invert" 
                     value={dateFilter} 
                     onChange={(e) => setDateFilter(e.target.value)} 
                   />
                 </div>
               </div>
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-gray-400">Status</label>
+              <div className="hidden sm:block space-y-1.5">
+                <label className="text-xs font-medium text-muted-foreground">Status</label>
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="bg-[#1a1f35] border-white/10 text-white h-10"><SelectValue /></SelectTrigger>
-                  <SelectContent className="bg-[#1a1f35] border-white/10">
+                  <SelectTrigger className="bg-secondary/60 border-border text-foreground h-11 rounded-xl"><SelectValue /></SelectTrigger>
+                  <SelectContent className="bg-popover border-border">
                     <SelectItem value="all">Semua Status</SelectItem>
                     <SelectItem value="Pending">Pending</SelectItem>
                     <SelectItem value="Approved">Approved</SelectItem>
@@ -1134,100 +1333,26 @@ const AdminDashboard = () => {
             </div>
           </CardContent>
         </Card>
-
-        {/* Stats */}
-        <div className="grid grid-cols-3 gap-2 md:gap-4">
-          {(() => {
-            const total = receipts.length;
-            const pendingCount = receipts.filter(r => r.status === "Pending").length;
-            const approvedCount = receipts.filter(r => r.status === "Approved").length;
-            const rejectedCount = receipts.filter(r => r.status === "Rejected").length;
-            const pctPending  = total > 0 ? Math.round((pendingCount  / total) * 100) : 0;
-            const pctApproved = total > 0 ? Math.round((approvedCount / total) * 100) : 0;
-            const pctRejected = total > 0 ? Math.round((rejectedCount / total) * 100) : 0;
-            return (
-              <>
-          <Card className="bg-[#0f1424] border-2 border-orange-500/30 shadow-[0_0_15px_rgba(249,115,22,0.15)] hover:shadow-[0_0_25px_rgba(249,115,22,0.25)] transition-all overflow-hidden relative">
-            <CardContent className="p-3 md:p-6">
-              <div className="flex flex-col items-center text-center gap-2 md:flex-row md:items-center md:text-left md:gap-4">
-                <div className="w-9 h-9 md:w-14 md:h-14 rounded-full bg-orange-500/10 flex items-center justify-center border-2 border-orange-500/30 shrink-0">
-                  <svg className="w-5 h-5 md:w-7 md:h-7 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-2xl md:text-5xl font-bold text-orange-400 tabular-nums leading-none mb-1 md:mb-2">{pendingCount}</p>
-                  <p className="text-xs md:text-sm font-semibold text-orange-400">Pending</p>
-                  <p className="text-[10px] md:text-xs text-gray-400 mt-0.5 md:mt-1 leading-tight">Menunggu verifikasi</p>
-                </div>
-                <div className="hidden md:block text-right shrink-0">
-                  <span className="text-sm font-bold text-orange-400">{pctPending}%</span>
-                  <p className="text-[10px] text-gray-500">dari total</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-[#0f1424] border-2 border-green-500/30 shadow-[0_0_15px_rgba(34,197,94,0.15)] hover:shadow-[0_0_25px_rgba(34,197,94,0.25)] transition-all overflow-hidden relative">
-            <CardContent className="p-3 md:p-6">
-              <div className="flex flex-col items-center text-center gap-2 md:flex-row md:items-center md:text-left md:gap-4">
-                <div className="w-9 h-9 md:w-14 md:h-14 rounded-full bg-green-500/10 flex items-center justify-center border-2 border-green-500/30 shrink-0">
-                  <CheckCircle className="w-5 h-5 md:w-7 md:h-7 text-green-500" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-2xl md:text-5xl font-bold text-green-400 tabular-nums leading-none mb-1 md:mb-2">{approvedCount}</p>
-                  <p className="text-xs md:text-sm font-semibold text-green-400">Approved</p>
-                  <p className="text-[10px] md:text-xs text-gray-400 mt-0.5 md:mt-1 leading-tight">Disetujui</p>
-                </div>
-                <div className="hidden md:block text-right shrink-0">
-                  <span className="text-sm font-bold text-green-400">{pctApproved}%</span>
-                  <p className="text-[10px] text-gray-500">dari total</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-[#0f1424] border-2 border-red-500/30 shadow-[0_0_15px_rgba(239,68,68,0.15)] hover:shadow-[0_0_25px_rgba(239,68,68,0.25)] transition-all overflow-hidden relative">
-            <CardContent className="p-3 md:p-6">
-              <div className="flex flex-col items-center text-center gap-2 md:flex-row md:items-center md:text-left md:gap-4">
-                <div className="w-9 h-9 md:w-14 md:h-14 rounded-full bg-red-500/10 flex items-center justify-center border-2 border-red-500/30 shrink-0">
-                  <XCircle className="w-5 h-5 md:w-7 md:h-7 text-red-500" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-2xl md:text-5xl font-bold text-red-400 tabular-nums leading-none mb-1 md:mb-2">{rejectedCount}</p>
-                  <p className="text-xs md:text-sm font-semibold text-red-400">Rejected</p>
-                  <p className="text-[10px] md:text-xs text-gray-400 mt-0.5 md:mt-1 leading-tight">Ditolak</p>
-                </div>
-                <div className="hidden md:block text-right shrink-0">
-                  <span className="text-sm font-bold text-red-400">{pctRejected}%</span>
-                  <p className="text-[10px] text-gray-500">dari total</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-              </>
-            );
-          })()}
-        </div>
+        </motion.div>
 
         {/* Data List */}
-        <Card className="bg-[#0f1424] border-white/5">
-          <CardHeader className="p-4 pb-3 md:pb-4 border-b border-white/5">
+        <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
+          <CardHeader className="p-4 pb-3 md:pb-4 border-b border-border">
             <div className="flex flex-col gap-2">
               {/* Baris 1: Judul + Refresh + OCR + Hapus */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="flex items-center justify-center w-7 h-7 md:w-8 md:h-8 rounded-lg bg-purple-500/10 shrink-0">
-                    <FileText className="w-4 h-4 text-purple-400" />
+                  <div className="flex items-center justify-center w-7 h-7 md:w-8 md:h-8 rounded-lg bg-primary/10 shrink-0">
+                    <FileText className="w-4 h-4 text-primary" />
                   </div>
-                  <CardTitle className="text-sm md:text-base font-semibold text-white truncate">Daftar Resi <span className="text-gray-400 font-normal text-xs md:text-sm">({receipts.length})</span></CardTitle>
+                  <CardTitle className="text-sm md:text-base font-semibold text-foreground truncate">Daftar Resi <span className="text-muted-foreground font-normal text-xs md:text-sm">({receipts.length})</span></CardTitle>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {/* Refresh */}
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 px-2.5 text-xs border-white/20 text-gray-300 hover:bg-white/10 transition-colors"
+                    className="h-8 px-2.5 text-xs border-border text-foreground/85 hover:bg-secondary transition-colors"
                     onClick={async () => { setRefreshing(true); await fetchReceipts(); setRefreshing(false); }}
                     disabled={refreshing}
                     title="Refresh"
@@ -1241,7 +1366,7 @@ const AdminDashboard = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-9 px-3 text-xs border-white/20 text-gray-300 hover:bg-white/10 transition-colors gap-1.5"
+                      className="h-9 px-3 text-xs border-border text-foreground/85 hover:bg-secondary transition-colors gap-1.5"
                       disabled={ocrAllRunning || receipts.length === 0}
                     >
                       {ocrAllRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ScanSearch className="w-3.5 h-3.5" />}
@@ -1249,62 +1374,107 @@ const AdminDashboard = () => {
                       <ChevronDown className="w-3 h-3 opacity-60" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="bg-[#0f1424] border-white/10 text-gray-200 w-56">
-                    <DropdownMenuLabel className="text-xs text-gray-500 font-normal">Pilih mode OCR</DropdownMenuLabel>
-                    <DropdownMenuSeparator className="bg-white/5" />
+                  <DropdownMenuContent align="end" className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none text-foreground w-56">
+                    <DropdownMenuLabel className="text-xs text-muted-foreground/80 font-normal">Pilih mode OCR</DropdownMenuLabel>
+                    <DropdownMenuSeparator className="bg-secondary/70" />
                     <DropdownMenuItem
-                      className="text-xs gap-2 cursor-pointer hover:bg-white/10 focus:bg-white/10 focus:text-white"
+                      className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
                       onClick={handleOcrAll}
                     >
-                      <ScanSearch className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                      <ScanSearch className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                       <div>
-                        <p className="font-medium text-white">OCR Semua Pending</p>
-                        <p className="text-gray-500">Force re-OCR semua resi pending</p>
+                        <p className="font-medium text-foreground">OCR Semua Pending</p>
+                        <p className="text-muted-foreground/80">Force re-OCR semua resi pending</p>
                       </div>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      className="text-xs gap-2 cursor-pointer hover:bg-white/10 focus:bg-white/10 focus:text-white"
+                      className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
                       onClick={handleOcrAllTesseract}
                     >
-                      <ScanSearch className="w-3.5 h-3.5 text-green-400 shrink-0" />
+                      <ScanSearch className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <div>
-                        <p className="font-medium text-white">OCR Ulang Semua Pending — Tesseract</p>
-                        <p className="text-gray-500">Tesseract saja, tanpa fallback AI</p>
+                        <p className="font-medium text-foreground">OCR Ulang Semua Pending — Tesseract</p>
+                        <p className="text-muted-foreground/80">Tesseract saja, tanpa fallback AI</p>
                       </div>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      className="text-xs gap-2 cursor-pointer hover:bg-white/10 focus:bg-white/10 focus:text-white"
+                      className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
                       onClick={handleOcrUnprocessed}
                     >
-                      <ScanSearch className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                      <ScanSearch className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                       <div>
-                        <p className="font-medium text-white">OCR Belum Diproses</p>
-                        <p className="text-gray-500">Hanya yang belum pernah di-OCR</p>
+                        <p className="font-medium text-foreground">OCR Belum Diproses</p>
+                        <p className="text-muted-foreground/80">Hanya yang belum pernah di-OCR</p>
                       </div>
                     </DropdownMenuItem>
-                    <DropdownMenuSeparator className="bg-white/5" />
+                    <DropdownMenuSeparator className="bg-secondary/70" />
                     <DropdownMenuItem
-                      className="text-xs gap-2 cursor-pointer hover:bg-white/10 focus:bg-white/10 focus:text-white"
+                      className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
                       onClick={handleOcrRetryAi}
                     >
-                      <ScanSearch className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                      <ScanSearch className="w-3.5 h-3.5 text-primary shrink-0" />
                       <div>
-                        <p className="font-medium text-white">OCR Ulang — AI</p>
-                        <p className="text-gray-500">Ulangi yang sebelumnya pakai AI</p>
+                        <p className="font-medium text-foreground">OCR Ulang — AI</p>
+                        <p className="text-muted-foreground/80">Ulangi yang sebelumnya pakai AI</p>
                       </div>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      className="text-xs gap-2 cursor-pointer hover:bg-white/10 focus:bg-white/10 focus:text-white"
+                      className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
                       onClick={handleOcrRetryTesseract}
                     >
-                      <ScanSearch className="w-3.5 h-3.5 text-green-400 shrink-0" />
+                      <ScanSearch className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <div>
-                        <p className="font-medium text-white">OCR Ulang — Tesseract</p>
-                        <p className="text-gray-500">Ulangi yang sebelumnya pakai Tesseract</p>
+                        <p className="font-medium text-foreground">OCR Ulang — Tesseract</p>
+                        <p className="text-muted-foreground/80">Ulangi yang sebelumnya pakai Tesseract</p>
                       </div>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+
+                {/* Export PDF dropdown */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 px-3 text-xs border-primary/35 text-primary hover:bg-primary/10 transition-colors gap-1.5 rounded-xl"
+                      disabled={exportingPdf !== null}
+                    >
+                      {exportingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                      <span className="hidden sm:inline">Export</span>
+                      <ChevronDown className="w-3 h-3 opacity-60" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground w-60 rounded-xl shadow-lg">
+                    <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
+                      Export ke PDF (tanpa duplikat)
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator className="bg-border" />
+                    <DropdownMenuItem
+                      className="text-xs gap-2.5 cursor-pointer py-2 focus:bg-secondary"
+                      onClick={() => handleExportPdf("Pending")}
+                      disabled={exportingPdf !== null}
+                    >
+                      <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                      <div>
+                        <p className="font-semibold text-foreground">Export Pending</p>
+                        <p className="text-[11px] text-muted-foreground">Resi Pending unik (beda grup = 1)</p>
+                      </div>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="text-xs gap-2.5 cursor-pointer py-2 focus:bg-secondary"
+                      onClick={() => handleExportPdf("Approved")}
+                      disabled={exportingPdf !== null}
+                    >
+                      <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <div>
+                        <p className="font-semibold text-foreground">Export Approved</p>
+                        <p className="text-[11px] text-muted-foreground">Resi Approved unik (beda grup = 1)</p>
+                      </div>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
                 {/* Hapus dropdown */}
                 {dateFilter && receipts.length > 0 && (() => {
                   const pendingCount = receipts.filter(r => r.status === "Pending").length;
@@ -1315,7 +1485,7 @@ const AdminDashboard = () => {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-9 px-3 text-xs border-red-500/30 text-red-400 hover:bg-red-500/10 transition-colors gap-1.5"
+                          className="h-9 px-3 text-xs border-red-500/30 text-rose-600 dark:text-rose-400 hover:bg-red-500/10 transition-colors gap-1.5"
                           disabled={deletingDay}
                         >
                           {deletingDay ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
@@ -1323,32 +1493,32 @@ const AdminDashboard = () => {
                           <ChevronDown className="w-3 h-3 opacity-60" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="bg-[#0f1424] border-white/10 text-gray-200 w-52">
-                        <DropdownMenuLabel className="text-xs text-gray-500 font-normal">Pilih yang ingin dihapus</DropdownMenuLabel>
-                        <DropdownMenuSeparator className="bg-white/5" />
+                      <DropdownMenuContent align="end" className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none text-foreground w-52">
+                        <DropdownMenuLabel className="text-xs text-muted-foreground/80 font-normal">Pilih yang ingin dihapus</DropdownMenuLabel>
+                        <DropdownMenuSeparator className="bg-secondary/70" />
                         {/* Hapus Hari Ini */}
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <DropdownMenuItem
-                              className="text-xs gap-2 cursor-pointer hover:bg-white/10 focus:bg-white/10 focus:text-white"
+                              className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
                               onSelect={e => e.preventDefault()}
                             >
-                              <Trash2 className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                              <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                               <div>
-                                <p className="font-medium text-white">Hapus Hari Ini</p>
-                                <p className="text-gray-500">Semua {receipts.length} resi tanggal {dateFilter}</p>
+                                <p className="font-medium text-foreground">Hapus Hari Ini</p>
+                                <p className="text-muted-foreground/80">Semua {receipts.length} resi tanggal {dateFilter}</p>
                               </div>
                             </DropdownMenuItem>
                           </AlertDialogTrigger>
-                          <AlertDialogContent className="bg-[#0f1424] border-white/10">
+                          <AlertDialogContent className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
                             <AlertDialogHeader>
-                              <AlertDialogTitle className="text-white">Hapus Semua Resi Tanggal {dateFilter}?</AlertDialogTitle>
-                              <AlertDialogDescription className="text-gray-400">
+                              <AlertDialogTitle className="text-foreground">Hapus Semua Resi Tanggal {dateFilter}?</AlertDialogTitle>
+                              <AlertDialogDescription className="text-muted-foreground">
                                 Semua {receipts.length} resi beserta gambarnya akan dihapus permanen.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                              <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
+                              <AlertDialogCancel className="bg-transparent border-border text-foreground/85 hover:bg-secondary">Batal</AlertDialogCancel>
                               <AlertDialogAction onClick={deleteAllDay} className="bg-red-600 text-white hover:bg-red-700">Hapus Semua</AlertDialogAction>
                             </AlertDialogFooter>
                           </AlertDialogContent>
@@ -1357,26 +1527,26 @@ const AdminDashboard = () => {
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <DropdownMenuItem
-                              className="text-xs gap-2 cursor-pointer hover:bg-white/10 focus:bg-white/10 focus:text-white"
+                              className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
                               onSelect={e => e.preventDefault()}
                               disabled={pendingCount === 0}
                             >
-                              <Trash2 className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                              <Trash2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                               <div>
-                                <p className="font-medium text-white">Hapus Semua Pending</p>
-                                <p className="text-gray-500">{pendingCount} resi pending</p>
+                                <p className="font-medium text-foreground">Hapus Semua Pending</p>
+                                <p className="text-muted-foreground/80">{pendingCount} resi pending</p>
                               </div>
                             </DropdownMenuItem>
                           </AlertDialogTrigger>
-                          <AlertDialogContent className="bg-[#0f1424] border-white/10">
+                          <AlertDialogContent className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
                             <AlertDialogHeader>
-                              <AlertDialogTitle className="text-white">Hapus {pendingCount} Resi Pending?</AlertDialogTitle>
-                              <AlertDialogDescription className="text-gray-400">
+                              <AlertDialogTitle className="text-foreground">Hapus {pendingCount} Resi Pending?</AlertDialogTitle>
+                              <AlertDialogDescription className="text-muted-foreground">
                                 Semua resi berstatus Pending pada tanggal {dateFilter} akan dihapus permanen.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                              <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
+                              <AlertDialogCancel className="bg-transparent border-border text-foreground/85 hover:bg-secondary">Batal</AlertDialogCancel>
                               <AlertDialogAction onClick={deleteAllPending} className="bg-red-600 text-white hover:bg-red-700">Hapus Pending</AlertDialogAction>
                             </AlertDialogFooter>
                           </AlertDialogContent>
@@ -1385,58 +1555,58 @@ const AdminDashboard = () => {
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <DropdownMenuItem
-                              className="text-xs gap-2 cursor-pointer hover:bg-white/10 focus:bg-white/10 focus:text-white"
+                              className="text-xs gap-2 cursor-pointer hover:bg-secondary focus:bg-secondary focus:text-foreground"
                               onSelect={e => e.preventDefault()}
                               disabled={approvedCount === 0}
                             >
-                              <Trash2 className="w-3.5 h-3.5 text-green-400 shrink-0" />
+                              <Trash2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                               <div>
-                                <p className="font-medium text-white">Hapus Semua Approve</p>
-                                <p className="text-gray-500">{approvedCount} resi approved</p>
+                                <p className="font-medium text-foreground">Hapus Semua Approve</p>
+                                <p className="text-muted-foreground/80">{approvedCount} resi approved</p>
                               </div>
                             </DropdownMenuItem>
                           </AlertDialogTrigger>
-                          <AlertDialogContent className="bg-[#0f1424] border-white/10">
+                          <AlertDialogContent className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
                             <AlertDialogHeader>
-                              <AlertDialogTitle className="text-white">Hapus {approvedCount} Resi Approved?</AlertDialogTitle>
-                              <AlertDialogDescription className="text-gray-400">
+                              <AlertDialogTitle className="text-foreground">Hapus {approvedCount} Resi Approved?</AlertDialogTitle>
+                              <AlertDialogDescription className="text-muted-foreground">
                                 Semua resi berstatus Approved pada tanggal {dateFilter} akan dihapus permanen.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                              <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
+                              <AlertDialogCancel className="bg-transparent border-border text-foreground/85 hover:bg-secondary">Batal</AlertDialogCancel>
                               <AlertDialogAction onClick={deleteAllApproved} className="bg-red-600 text-white hover:bg-red-700">Hapus Approved</AlertDialogAction>
                             </AlertDialogFooter>
                           </AlertDialogContent>
                         </AlertDialog>
 
                         {/* Separator + Hapus Resi Duplikat */}
-                        <DropdownMenuSeparator className="bg-purple-500/20" />
+                        <DropdownMenuSeparator className="bg-primary/15" />
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <DropdownMenuItem
-                              className="text-xs gap-2 cursor-pointer hover:bg-purple-500/10 focus:bg-purple-500/10 focus:text-white"
+                              className="text-xs gap-2 cursor-pointer hover:bg-primary/10 focus:bg-primary/10 focus:text-white"
                               onSelect={e => e.preventDefault()}
                               disabled={deletingDuplicates}
                             >
-                              <Copy className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                              <Copy className="w-3.5 h-3.5 text-primary shrink-0" />
                               <div>
-                                <p className="font-medium text-purple-300">Hapus Resi Duplikat</p>
-                                <p className="text-gray-500">Approved dengan data sama</p>
+                                <p className="font-medium text-primary">Hapus Resi Duplikat</p>
+                                <p className="text-muted-foreground/80">Approved dengan data sama</p>
                               </div>
                             </DropdownMenuItem>
                           </AlertDialogTrigger>
-                          <AlertDialogContent className="bg-[#0f1424] border-white/10">
+                          <AlertDialogContent className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
                             <AlertDialogHeader>
-                              <AlertDialogTitle className="text-white">Hapus Resi Duplikat?</AlertDialogTitle>
-                              <AlertDialogDescription className="text-gray-400">
-                                Resi <b className="text-white">Approved</b> yang memiliki kombinasi <b className="text-purple-300">nama + nomor HP + nominal + jam</b> sama akan dihapus —
-                                hanya menyimpan yang <b className="text-white">paling lama</b>. Gambar di storage juga ikut dihapus. Resi Pending tidak tersentuh.
+                              <AlertDialogTitle className="text-foreground">Hapus Resi Duplikat?</AlertDialogTitle>
+                              <AlertDialogDescription className="text-muted-foreground">
+                                Resi <b className="text-foreground">Approved</b> yang memiliki kombinasi <b className="text-primary">nama + nomor HP + nominal + jam</b> sama akan dihapus —
+                                hanya menyimpan yang <b className="text-foreground">paling lama</b>. Gambar di storage juga ikut dihapus. Resi Pending tidak tersentuh.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                              <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
-                              <AlertDialogAction onClick={deleteDuplicates} className="bg-purple-700 text-white hover:bg-purple-800">Hapus Duplikat</AlertDialogAction>
+                              <AlertDialogCancel>Batal</AlertDialogCancel>
+                              <AlertDialogAction onClick={deleteDuplicates} className="bg-primary text-primary-foreground hover:bg-primary/90">Hapus Duplikat</AlertDialogAction>
                             </AlertDialogFooter>
                           </AlertDialogContent>
                         </AlertDialog>
@@ -1455,7 +1625,7 @@ const AdminDashboard = () => {
                 variant="outline"
                 size="sm"
                 onClick={() => setHideDuplicates(prev => !prev)}
-                className={`h-8 text-xs transition-colors ${hideDuplicates ? "bg-yellow-500/20 border-yellow-500/40 text-yellow-300 hover:bg-yellow-500/30" : "border-white/20 text-gray-400 hover:bg-white/10"}`}
+                className={`h-8 text-xs transition-colors ${hideDuplicates ? "bg-yellow-500/20 border-yellow-500/40 text-yellow-300 hover:bg-yellow-500/30" : "border-border text-muted-foreground hover:bg-secondary"}`}
                 title={hideDuplicates ? "Tampilkan semua termasuk duplikat" : "Sembunyikan duplikat"}
               >
                 {hideDuplicates ? "Unik saja" : "Semua"}
@@ -1465,18 +1635,18 @@ const AdminDashboard = () => {
                 variant="outline"
                 size="sm"
                 onClick={() => setShowAll(prev => !prev)}
-                className={`h-8 text-xs transition-colors ${showAll ? "bg-purple-500/20 border-purple-500/40 text-purple-300 hover:bg-purple-500/30" : "border-white/20 text-gray-400 hover:bg-white/10"}`}
+                className={`h-8 text-xs transition-colors ${showAll ? "bg-primary/15 border-primary/40 text-primary hover:bg-primary/20" : "border-border text-muted-foreground hover:bg-secondary"}`}
                 title={showAll ? "Mode hemat (100 data)" : "Tampilkan semua data hari ini"}
               >
                 {showAll ? `Semua (${receipts.length})` : "Load 100"}
               </Button>
               {/* Show All / Collapse toggle */}
               {visibleCount < sortedReceipts.length ? (
-                <Button variant="outline" size="sm" className="h-8 text-xs border-purple-500/30 text-purple-400 hover:bg-purple-500/10 transition-colors" onClick={() => setVisibleCount(sortedReceipts.length)}>
+                <Button variant="outline" size="sm" className="h-8 text-xs border-primary/30 text-primary hover:bg-primary/10 transition-colors" onClick={() => setVisibleCount(sortedReceipts.length)}>
                   Show All ({sortedReceipts.length})
                 </Button>
               ) : sortedReceipts.length > 50 && (
-                <Button variant="outline" size="sm" className="h-8 text-xs border-purple-500/30 text-purple-400 hover:bg-purple-500/10 transition-colors" onClick={() => setVisibleCount(50)}>
+                <Button variant="outline" size="sm" className="h-8 text-xs border-primary/30 text-primary hover:bg-primary/10 transition-colors" onClick={() => setVisibleCount(50)}>
                   Collapse (50)
                 </Button>
               )}
@@ -1486,22 +1656,22 @@ const AdminDashboard = () => {
         </CardHeader>
           <CardContent className="p-0">
             {loading ? (
-              <div className="p-8 text-center text-gray-400">Memuat data...</div>
+              <div className="p-8 text-center text-muted-foreground">Memuat data...</div>
             ) : receipts.length === 0 ? (
-              <div className="p-8 text-center text-gray-400">Tidak ada resi untuk tanggal ini</div>
+              <div className="p-8 text-center text-muted-foreground">Tidak ada resi untuk tanggal ini</div>
             ) : (
               <>
               <div className="md:hidden">
-                <div className="flex items-center gap-2 px-3 py-2.5 border-b border-white/5">
-                  <Checkbox checked={selectedIds.size === receipts.length && receipts.length > 0} onCheckedChange={toggleSelectAll} className="border-white/20" />
-                  <span className="text-[11px] text-gray-400">Pilih semua ({receipts.length})</span>
+                <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border">
+                  <Checkbox checked={selectedIds.size === receipts.length && receipts.length > 0} onCheckedChange={toggleSelectAll} className="border-border" />
+                  <span className="text-[11px] text-muted-foreground">Pilih semua ({receipts.length})</span>
                 </div>
                 <div>
                   {sortedReceipts.slice(0, visibleCount).map((r) => <MobileRow key={r.id} r={r} />)}
                 </div>
                 {visibleCount < sortedReceipts.length && (
-                  <div className="text-center py-3 border-t border-white/5">
-                    <Button variant="outline" size="sm" className="text-xs border-white/20 text-gray-300 hover:bg-white/10" onClick={() => setVisibleCount(c => c + 50)}>
+                  <div className="text-center py-3 border-t border-border">
+                    <Button variant="outline" size="sm" className="text-xs border-border text-foreground/85 hover:bg-secondary" onClick={() => setVisibleCount(c => c + 50)}>
                       Tampilkan 50 lagi ({sortedReceipts.length - visibleCount} sisa)
                     </Button>
                   </div>
@@ -1511,53 +1681,53 @@ const AdminDashboard = () => {
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-[#1a1f35] hover:bg-[#1a1f35] border-b border-white/5">
-                      <TableHead className="w-10 text-gray-300">
-                        <Checkbox checked={selectedIds.size === receipts.length && receipts.length > 0} onCheckedChange={toggleSelectAll} className="border-white/20" />
+                    <TableRow className="bg-secondary hover:bg-secondary border-b border-border">
+                      <TableHead className="w-10 text-foreground/85">
+                        <Checkbox checked={selectedIds.size === receipts.length && receipts.length > 0} onCheckedChange={toggleSelectAll} className="border-border" />
                       </TableHead>
-                      <TableHead className="font-semibold text-gray-300 text-xs uppercase tracking-wide">
-                        <button className="flex items-center gap-1 hover:text-purple-400 transition-colors" onClick={togglePhoneSort}>
+                      <TableHead className="font-semibold text-foreground/85 text-xs uppercase tracking-wide">
+                        <button className="flex items-center gap-1 hover:text-primary transition-colors" onClick={togglePhoneSort}>
                           Nama <ArrowUpDown className="w-3 h-3" />
                           {sortByPhone && <span className="text-xs normal-case">({sortByPhone})</span>}
                         </button>
                       </TableHead>
-                      <TableHead className="font-semibold text-gray-300 text-xs uppercase tracking-wide">Nominal</TableHead>
-                      <TableHead className="font-semibold text-gray-300 text-xs uppercase tracking-wide">
-                        <button className="flex items-center gap-1 hover:text-purple-400 transition-colors" onClick={toggleJamSort}>
+                      <TableHead className="font-semibold text-foreground/85 text-xs uppercase tracking-wide">Nominal</TableHead>
+                      <TableHead className="font-semibold text-foreground/85 text-xs uppercase tracking-wide">
+                        <button className="flex items-center gap-1 hover:text-primary transition-colors" onClick={toggleJamSort}>
                           Jam <ArrowUpDown className="w-3 h-3" />
                           {sortByJam && <span className="text-xs normal-case">({sortByJam})</span>}
                         </button>
                       </TableHead>
-                      <TableHead className="font-semibold text-gray-300 text-xs uppercase tracking-wide">Tanggal</TableHead>
-                      <TableHead className="font-semibold text-gray-300 text-xs uppercase tracking-wide">Nama Group</TableHead>
-                      <TableHead className="font-semibold text-gray-300 text-xs uppercase tracking-wide">Resi</TableHead>
-                      <TableHead className="font-semibold text-gray-300 text-xs uppercase tracking-wide w-36">Status</TableHead>
-                      <TableHead className="font-semibold text-gray-300 text-xs uppercase tracking-wide w-48">Aksi</TableHead>
+                      <TableHead className="font-semibold text-foreground/85 text-xs uppercase tracking-wide">Tanggal</TableHead>
+                      <TableHead className="font-semibold text-foreground/85 text-xs uppercase tracking-wide">Nama Group</TableHead>
+                      <TableHead className="font-semibold text-foreground/85 text-xs uppercase tracking-wide">Resi</TableHead>
+                      <TableHead className="font-semibold text-foreground/85 text-xs uppercase tracking-wide w-36">Status</TableHead>
+                      <TableHead className="font-semibold text-foreground/85 text-xs uppercase tracking-wide w-48">Aksi</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {displayedReceipts.map((r) => (
-                      <TableRow key={r.id} className={`transition-colors border-b border-white/5 hover:bg-white/5 ${selectedIds.has(r.id) ? "bg-purple-500/5 hover:bg-purple-500/10" : ""}`}>
-                        <TableCell><Checkbox checked={selectedIds.has(r.id)} onCheckedChange={() => toggleSelect(r.id)} className="border-white/20" /></TableCell>
-                        <TableCell className="whitespace-nowrap text-white">{r.nama}</TableCell>
+                      <TableRow key={r.id} className={`transition-colors border-b border-border hover:bg-secondary/70 ${selectedIds.has(r.id) ? "bg-primary/5 hover:bg-primary/10" : ""}`}>
+                        <TableCell><Checkbox checked={selectedIds.has(r.id)} onCheckedChange={() => toggleSelect(r.id)} className="border-border" /></TableCell>
+                        <TableCell className="whitespace-nowrap text-foreground">{r.nama}</TableCell>
                         <TableCell className="whitespace-nowrap">
                           {ocrProcessing.has(r.id) ? (
-                            <span className="flex items-center gap-1 text-purple-400"><Loader2 className="w-3 h-3 animate-spin" />Membaca...</span>
+                            <span className="flex items-center gap-1 text-primary"><Loader2 className="w-3 h-3 animate-spin" />Membaca...</span>
                           ) : editingNominal === r.id ? (
                             <div className="flex items-center gap-1">
-                              <input type="number" className="w-24 px-2 py-1 border rounded bg-[#1a1f35] text-white border-white/20 text-sm" value={editNominalValue} onChange={e => setEditNominalValue(e.target.value)} onKeyDown={e => { if (e.key === "Enter") saveNominal(r.id); if (e.key === "Escape") setEditingNominal(null); }} autoFocus />
-                              <Button size="sm" variant="ghost" className="h-6 px-1 hover:bg-white/10" onClick={() => saveNominal(r.id)}><Check className="w-3 h-3 text-green-400" /></Button>
-                              <Button size="sm" variant="ghost" className="h-6 px-1 hover:bg-white/10" onClick={() => setEditingNominal(null)}><X className="w-3 h-3 text-gray-400" /></Button>
+                              <input type="number" className="w-24 px-2 py-1 border rounded bg-secondary text-foreground border-border text-sm" value={editNominalValue} onChange={e => setEditNominalValue(e.target.value)} onKeyDown={e => { if (e.key === "Enter") saveNominal(r.id); if (e.key === "Escape") setEditingNominal(null); }} autoFocus />
+                              <Button size="sm" variant="ghost" className="h-6 px-1 hover:bg-secondary" onClick={() => saveNominal(r.id)}><Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /></Button>
+                              <Button size="sm" variant="ghost" className="h-6 px-1 hover:bg-secondary" onClick={() => setEditingNominal(null)}><X className="w-3 h-3 text-muted-foreground" /></Button>
                             </div>
                           ) : (
                             <div className="flex items-center gap-1.5">
-                              <button className="hover:underline cursor-pointer flex items-center gap-1 text-white" onClick={() => startEditNominal(r)}>
+                              <button className="hover:underline cursor-pointer flex items-center gap-1 text-foreground font-medium tabular-nums" onClick={() => startEditNominal(r)}>
                                 Rp {(r.nominal || 0).toLocaleString("id-ID")} <Pencil className="w-3 h-3 opacity-50" />
                               </button>
                               {r.nominal > 0 && (
                                 <button
                                   title="Cari di Transaksi Masuk"
-                                  className="text-gray-500 hover:text-blue-400 transition-colors"
+                                  className="text-muted-foreground/80 hover:text-sky-600 dark:text-sky-400 transition-colors"
                                   onClick={() => navigate(`/admin/transactions?q=${r.nominal}&date=${dateFilter}`)}
                                 >
                                   <ExternalLink className="w-3 h-3" />
@@ -1566,9 +1736,9 @@ const AdminDashboard = () => {
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-white">{r.jam_transfer}</TableCell>
-                        <TableCell className="whitespace-nowrap text-gray-300">{formatDate(r.created_at)}</TableCell>
-        <TableCell className="max-w-[150px] truncate text-gray-300">
+                        <TableCell className="whitespace-nowrap text-foreground">{r.jam_transfer}</TableCell>
+                        <TableCell className="whitespace-nowrap text-foreground/85">{formatDate(r.created_at)}</TableCell>
+        <TableCell className="max-w-[150px] truncate text-foreground/85">
                           {getGroupName(r.keterangan, (r as any).receipt_wa_messages?.[0]?.group_name)}
                         </TableCell>
                         <TableCell>
@@ -1577,16 +1747,16 @@ const AdminDashboard = () => {
                               const url = await fetchImageUrl(r.id);
                               if (url) setPreviewImage(getImageProxyUrl(url));
                             }} 
-                            className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 transition-colors text-xs"
+                            className="px-2 py-1 rounded bg-secondary/70 hover:bg-secondary border border-border transition-colors text-xs"
                             title="Lihat gambar"
                           >
                             👁️
                           </button>
                         </TableCell>
-                        <TableCell><div className="flex flex-row items-center gap-1.5">{getStatusBadge(r.status)}{getOcrBadge(r)}</div></TableCell>
+                        <TableCell><div className="flex flex-col items-start gap-1">{getStatusBadge(r.status)}{getOcrBadge(r)}</div></TableCell>
                         <TableCell>
                           <div className="flex gap-1 items-center">
-                            <Button size="sm" variant="outline" className="h-8 px-2 border-white/20 hover:bg-white/10 text-gray-300" onClick={() => handleReOcr(r)} disabled={ocrProcessing.has(r.id)} title="OCR Ulang">
+                            <Button size="sm" variant="outline" className="h-8 px-2 border-border hover:bg-secondary text-foreground/85" onClick={() => handleReOcr(r)} disabled={ocrProcessing.has(r.id)} title="OCR Ulang">
                               {ocrProcessing.has(r.id) ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />}
                             </Button>
                             {r.status === "Pending" && (
@@ -1601,15 +1771,15 @@ const AdminDashboard = () => {
                             )}
                             <AlertDialog>
                               <AlertDialogTrigger asChild>
-                                <Button size="sm" variant="outline" className="h-8 px-2 border-red-500/30 text-red-400 hover:bg-red-500/10"><Trash2 className="w-3 h-3" /></Button>
+                                <Button size="sm" variant="outline" className="h-8 px-2 border-red-500/30 text-rose-600 dark:text-rose-400 hover:bg-red-500/10"><Trash2 className="w-3 h-3" /></Button>
                               </AlertDialogTrigger>
                               <AlertDialogContent>
                                 <AlertDialogHeader>
-                                  <AlertDialogTitle className="text-white">Hapus Resi?</AlertDialogTitle>
-                                  <AlertDialogDescription className="text-gray-400">Resi dari <strong className="text-white">{r.nama}</strong> sebesar {formatCurrency(r.nominal)} akan dihapus permanen.</AlertDialogDescription>
+                                  <AlertDialogTitle className="text-foreground">Hapus Resi?</AlertDialogTitle>
+                                  <AlertDialogDescription className="text-muted-foreground">Resi dari <strong className="text-white">{r.nama}</strong> sebesar {formatCurrency(r.nominal)} akan dihapus permanen.</AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
-                                  <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
+                                  <AlertDialogCancel className="bg-transparent border-border text-foreground/85 hover:bg-secondary">Batal</AlertDialogCancel>
                                   <AlertDialogAction onClick={() => deleteReceipt(r.id)} className="bg-red-600 text-white hover:bg-red-700">Hapus</AlertDialogAction>
                                 </AlertDialogFooter>
                               </AlertDialogContent>
@@ -1621,8 +1791,8 @@ const AdminDashboard = () => {
                   </TableBody>
                 </Table>
                 {visibleCount < sortedReceipts.length && (
-                   <div className="text-center py-4 border-t border-white/5 bg-[#0f1424]">
-                     <Button variant="outline" size="sm" className="text-xs border-white/20 text-gray-300 hover:bg-white/10 transition-colors" onClick={() => setVisibleCount(c => c + 50)}>
+                   <div className="text-center py-4 border-t border-border bg-card">
+                     <Button variant="outline" size="sm" className="text-xs border-border text-foreground/85 hover:bg-secondary transition-colors" onClick={() => setVisibleCount(c => c + 50)}>
                        Tampilkan 50 lagi ({sortedReceipts.length - visibleCount} sisa)
                      </Button>
                    </div>
@@ -1639,23 +1809,23 @@ const AdminDashboard = () => {
       {/* Floating Selection Bar — muncul hanya saat ada resi dipilih */}
       {selectedIds.size > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <div className="flex items-center gap-3 rounded-2xl bg-[#0f1424]/95 border border-purple-500/20 shadow-[0_0_30px_rgba(168,85,247,0.15),0_8px_32px_rgba(0,0,0,0.6)] px-4 py-2.5 backdrop-blur-md">
+          <div className="flex items-center gap-3 rounded-2xl bg-card/95 border border-primary/20 shadow-[0_0_30px_rgba(168,85,247,0.15),0_8px_32px_rgba(0,0,0,0.6)] px-4 py-2.5 backdrop-blur-md">
             {/* Badge count */}
-            <div className="flex items-center gap-1.5 pr-3 border-r border-white/10">
-              <div className="w-5 h-5 rounded-full bg-purple-500/20 flex items-center justify-center">
-                <span className="text-[10px] font-bold text-purple-400">{selectedIds.size}</span>
+            <div className="flex items-center gap-1.5 pr-3 border-r border-border">
+              <div className="w-5 h-5 rounded-full bg-primary/15 flex items-center justify-center">
+                <span className="text-[10px] font-bold text-primary">{selectedIds.size}</span>
               </div>
-              <span className="text-xs font-medium text-gray-300">dipilih</span>
+              <span className="text-xs font-medium text-foreground/85">dipilih</span>
             </div>
             {/* OCR Button */}
             <Button
               size="sm"
               variant="ghost"
-              className="h-8 px-3 text-xs text-gray-300 hover:text-white hover:bg-white/10 rounded-xl gap-1.5 transition-all"
+              className="h-8 px-3 text-xs text-foreground/85 hover:text-foreground hover:bg-secondary rounded-xl gap-1.5 transition-all"
               onClick={handleOcrSelected}
               disabled={ocrAllRunning}
             >
-              {ocrAllRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-400" /> : <RotateCcw className="w-3.5 h-3.5 text-purple-400" />}
+              {ocrAllRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" /> : <RotateCcw className="w-3.5 h-3.5 text-primary" />}
               <span className="hidden sm:inline">OCR Pilihan</span>
             </Button>
             {/* Divider */}
@@ -1666,7 +1836,7 @@ const AdminDashboard = () => {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-8 px-3 text-xs text-red-400 hover:text-white hover:bg-red-500/20 rounded-xl gap-1.5 transition-all"
+                  className="h-8 px-3 text-xs text-rose-600 dark:text-rose-400 hover:text-foreground hover:bg-red-500/20 rounded-xl gap-1.5 transition-all"
                   disabled={bulkDeleting}
                 >
                   {bulkDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
@@ -1675,11 +1845,11 @@ const AdminDashboard = () => {
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle className="text-white">Hapus {selectedIds.size} Resi?</AlertDialogTitle>
-                  <AlertDialogDescription className="text-gray-400">Semua resi yang dipilih akan dihapus permanen.</AlertDialogDescription>
+                  <AlertDialogTitle className="text-foreground">Hapus {selectedIds.size} Resi?</AlertDialogTitle>
+                  <AlertDialogDescription className="text-muted-foreground">Semua resi yang dipilih akan dihapus permanen.</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel className="bg-transparent border-white/20 text-gray-300 hover:bg-white/10">Batal</AlertDialogCancel>
+                  <AlertDialogCancel className="bg-transparent border-border text-foreground/85 hover:bg-secondary">Batal</AlertDialogCancel>
                   <AlertDialogAction onClick={bulkDelete} className="bg-red-600 text-white hover:bg-red-700">Hapus Semua</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
@@ -1693,7 +1863,7 @@ const AdminDashboard = () => {
       <Dialog open={!!previewImage} onOpenChange={(open) => { if (!open) setPreviewImage(null); }}>
         <DialogContent className="max-w-[95vw] sm:max-w-2xl p-0 overflow-hidden [&>button]:hidden bg-transparent border-none shadow-none">
           <DialogTitle className="sr-only">Preview Resi</DialogTitle>
-          <div className="relative bg-[#1a1f35] rounded-lg border-2 border-white/10 shadow-xl overflow-hidden">
+          <div className="relative bg-secondary rounded-lg border-2 border-border shadow-xl overflow-hidden">
             <button onClick={() => setPreviewImage(null)} className="absolute right-2 top-2 z-50 rounded-full bg-white/90 text-[#0a0e1a] p-2 shadow-lg hover:bg-white transition-colors" aria-label="Close">
               <X className="h-5 w-5" />
             </button>

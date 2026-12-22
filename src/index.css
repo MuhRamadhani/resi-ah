@@ -1,119 +1,149 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 210 20% 98%;
-    --foreground: 220 20% 10%;
+    --background: 210 24% 96%;
+    --foreground: 222 40% 11%;
+
+    --surface: 0 0% 100%;
+    --elevated: 210 22% 94%;
 
     --card: 0 0% 100%;
-    --card-foreground: 220 20% 10%;
+    --card-foreground: 222 40% 11%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 220 20% 10%;
+    --popover-foreground: 222 40% 11%;
 
-    --primary: 214 84% 56%;
+    --primary: 173 80% 32%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 20% 95%;
-    --secondary-foreground: 220 20% 20%;
+    --secondary: 210 20% 94%;
+    --secondary-foreground: 222 30% 18%;
 
-    --muted: 210 15% 93%;
-    --muted-foreground: 215 15% 47%;
+    --muted: 210 18% 93%;
+    --muted-foreground: 215 16% 42%;
 
-    --accent: 210 20% 95%;
-    --accent-foreground: 220 20% 20%;
+    --accent: 173 42% 94%;
+    --accent-foreground: 174 75% 22%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 347 77% 50%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 142 71% 45%;
+    --success: 156 72% 36%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 38 92% 50%;
+    --warning: 32 95% 44%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 214 20% 89%;
-    --input: 214 20% 89%;
-    --ring: 214 84% 56%;
+    --border: 214 20% 88%;
+    --input: 214 20% 87%;
+    --ring: 173 80% 32%;
 
-    --radius: 0.75rem;
+    --radius: 0.9rem;
 
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 215 18% 36%;
+    --sidebar-primary: 173 80% 32%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 173 44% 94%;
+    --sidebar-accent-foreground: 174 80% 22%;
+    --sidebar-border: 214 20% 90%;
+    --sidebar-ring: 173 80% 32%;
   }
 
   .dark {
-    --background: 220 20% 10%;
-    --foreground: 210 20% 98%;
-    --card: 220 20% 13%;
-    --card-foreground: 210 20% 98%;
-    --popover: 220 20% 13%;
-    --popover-foreground: 210 20% 98%;
-    --primary: 214 84% 56%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 20% 98%;
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 217 33% 17%;
-    --accent-foreground: 210 20% 98%;
-    --destructive: 0 63% 31%;
-    --destructive-foreground: 210 20% 98%;
-    --success: 142 71% 45%;
+    --background: 214 24% 6%;
+    --foreground: 210 24% 95%;
+
+    --surface: 214 22% 9.5%;
+    --elevated: 214 20% 13.5%;
+
+    --card: 214 22% 9.5%;
+    --card-foreground: 210 24% 95%;
+
+    --popover: 214 22% 10.5%;
+    --popover-foreground: 210 24% 95%;
+
+    --primary: 172 68% 45%;
+    --primary-foreground: 214 35% 7%;
+
+    --secondary: 214 18% 14%;
+    --secondary-foreground: 210 22% 92%;
+
+    --muted: 214 18% 14%;
+    --muted-foreground: 215 14% 62%;
+
+    --accent: 172 34% 15%;
+    --accent-foreground: 172 72% 72%;
+
+    --destructive: 348 80% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 156 68% 46%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
+
+    --warning: 38 92% 54%;
     --warning-foreground: 0 0% 100%;
-    --border: 217 33% 17%;
-    --input: 217 33% 17%;
-    --ring: 212 27% 84%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+
+    --border: 214 18% 16.5%;
+    --input: 214 18% 18.5%;
+    --ring: 172 68% 45%;
+
+    --sidebar-background: 214 25% 7.5%;
+    --sidebar-foreground: 215 14% 64%;
+    --sidebar-primary: 172 68% 45%;
+    --sidebar-primary-foreground: 214 35% 7%;
+    --sidebar-accent: 172 30% 14%;
+    --sidebar-accent-foreground: 172 72% 72%;
+    --sidebar-border: 214 18% 14.5%;
+    --sidebar-ring: 172 68% 45%;
   }
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
   * {
     @apply border-border;
   }
 
   body {
-    @apply bg-background text-foreground font-sans antialiased;
-    font-family: 'Inter', sans-serif;
+    @apply bg-background text-foreground font-sans antialiased selection:bg-primary/20 selection:text-foreground overflow-x-hidden;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   }
-  
+
   #lovable-badge {
-    display:none !important;
+    display: none !important;
   }
 
-  /* Scrollbar custom — ganti scrollbar native OS yang tebal + ada tombol panah.
-     Warna slate translucent biar kebaca di background gelap maupun terang. */
-
-  /* Firefox */
+  /* Smooth minimal scrollbar */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(148 163 184 / 0.35) transparent;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.25) transparent;
   }
 
-  /* Chromium / Safari / Edge */
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
 
   ::-webkit-scrollbar-track {
@@ -121,20 +151,42 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: rgb(148 163 184 / 0.3);
+    background-color: hsl(var(--muted-foreground) / 0.24);
     border-radius: 9999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background-color: rgb(148 163 184 / 0.55);
+    background-color: hsl(var(--muted-foreground) / 0.45);
   }
 
-  /* Tombol panah atas/bawah dan sudut antar-scrollbar */
   ::-webkit-scrollbar-button {
     display: none;
   }
 
   ::-webkit-scrollbar-corner {
     background: transparent;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .subtle-grid-bg {
+    background-image: radial-gradient(hsl(var(--primary) / 0.14) 1px, transparent 1px);
+    background-size: 26px 26px;
+  }
+
+  .card-elevated {
+    @apply bg-card border border-border/80 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-16px_rgba(15,23,42,0.12)] dark:shadow-none;
+  }
+
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
   }
 }

@@ -12,6 +12,7 @@ import { extractFrames } from "@/lib/video-ocr/frameExtractor";
 import { ocrCanvas, terminateWorkers } from "@/lib/video-ocr/merchantOcr";
 import { parseMutationsFromLines, dedupMutations, shiftTimeHours, type ParsedMutation } from "@/lib/video-ocr/mutationParser";
 import ThemeToggle from "@/components/ThemeToggle";
+import FullscreenToggle from "@/components/FullscreenToggle";
 import AdminSidebar from "@/components/AdminSidebar";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import * as XLSX from "xlsx";
@@ -326,53 +327,41 @@ const TransaksiUpload = () => {
   const currentTab = tabs.find((t) => t.id === mode)!;
 
   return (
-    <div className="min-h-screen bg-[#0a0e1a] flex overflow-x-hidden">
+    <div className="min-h-screen bg-background flex overflow-x-hidden">
       <AdminSidebar />
 
       <div className="flex-1 min-w-0 lg:ml-56">
-        <header className="bg-[#0f1424] border-b border-white/5 sticky top-0 z-10">
-          <div className="px-4 py-3 md:px-6 md:py-4 flex items-center gap-2 md:gap-3">
-            <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-              <SheetTrigger asChild>
-                <button className="lg:hidden shrink-0 flex items-center justify-center w-9 h-9 rounded-lg border border-white/10 bg-white/5 text-gray-300 hover:bg-white/10 transition-colors" aria-label="Menu">
-                  <Menu className="w-5 h-5" />
-                </button>
-              </SheetTrigger>
-              <SheetContent side="left" className="w-64 p-0 bg-[#0f1424] border-white/10">
-                <SheetTitle className="sr-only">Menu Navigasi</SheetTitle>
-                <AdminSidebar variant="drawer" onNavigate={() => setMobileNavOpen(false)} />
-              </SheetContent>
-            </Sheet>
-
-            <div className="lg:hidden shrink-0 w-9 h-9 rounded-lg bg-gradient-to-br from-purple-500 to-blue-600 flex items-center justify-center">
-              <CheckCircle className="w-5 h-5 text-white" />
+        <header className="bg-card/90 backdrop-blur-lg border-b border-border/80 sticky top-0 z-20">
+          <div className="px-4 h-14 md:h-auto md:px-6 md:py-4 flex items-center gap-3">
+            {/* Brand icon (mobile — menu sits in bottom dock) */}
+            <div className="lg:hidden shrink-0 w-9 h-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-sm shadow-primary/20">
+              <CheckCircle className="w-5 h-5" />
             </div>
-
-            <Button variant="ghost" size="icon" className="lg:hidden shrink-0 w-8 h-8 text-gray-400 hover:text-white hover:bg-white/10" onClick={() => navigate("/admin/dashboard")}>
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
 
             <div className="flex-1 min-w-0">
-              <h1 className="text-sm md:text-xl font-bold text-white truncate">Unggah Transaksi</h1>
-              <p className="text-[11px] md:text-sm text-gray-400 mt-0.5 truncate">Upload Video, Excel, atau Foto untuk Auto Matching</p>
+              <h1 className="text-[15px] md:text-xl font-bold text-foreground truncate leading-tight">Unggah Transaksi</h1>
+              <p className="text-[11px] md:text-sm text-muted-foreground truncate leading-tight mt-0.5">Upload Video, Excel, atau Foto untuk Auto Matching</p>
             </div>
 
-            <div className="lg:hidden shrink-0">
-              <ThemeToggle />
+            <div className="flex items-center gap-2 shrink-0">
+              <FullscreenToggle />
+              <div className="lg:hidden">
+                <ThemeToggle />
+              </div>
             </div>
           </div>
         </header>
 
         <main className="px-3 py-3 md:px-6 md:py-6 max-w-4xl mx-auto space-y-3 md:space-y-5">
-          <Card className="bg-[#0f1424] border-2 border-purple-500/30 shadow-[0_0_15px_rgba(168,85,247,0.1)]">
-            <CardHeader className="border-b border-white/5 py-3 md:pb-4">
+          <Card className="bg-card border border-border/80 shadow-sm shadow-sm">
+            <CardHeader className="border-b border-border py-3 md:pb-4">
               <div className="flex items-center gap-2 md:gap-3">
-                <div className="w-8 h-8 md:w-12 md:h-12 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
-                  <Upload className="w-4 h-4 md:w-6 md:h-6 text-purple-400" />
+                <div className="w-8 h-8 md:w-12 md:h-12 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                  <Upload className="w-4 h-4 md:w-6 md:h-6 text-primary" />
                 </div>
                 <div>
-                  <CardTitle className="text-sm md:text-base text-white">Unggah Transaksi</CardTitle>
-                  <p className="text-[11px] md:text-xs text-gray-400 mt-0.5">Pilih sumber data transaksi</p>
+                  <CardTitle className="text-sm md:text-base text-foreground">Unggah Transaksi</CardTitle>
+                  <p className="text-[11px] md:text-xs text-muted-foreground mt-0.5">Pilih sumber data transaksi</p>
                 </div>
               </div>
             </CardHeader>
@@ -390,8 +379,8 @@ const TransaksiUpload = () => {
                       disabled={processing}
                       className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${
                         active
-                          ? "bg-purple-500/15 border-purple-500/40 text-purple-300"
-                          : "bg-white/5 border-white/10 text-gray-400 hover:text-white hover:bg-white/10"
+                          ? "bg-primary/15 border-primary/40 text-primary"
+                          : "bg-secondary/70 border-border text-muted-foreground hover:text-foreground hover:bg-secondary"
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
@@ -402,22 +391,22 @@ const TransaksiUpload = () => {
               </div>
 
               {/* Drop zone */}
-              <div className="border-2 border-dashed border-white/20 rounded-lg p-4 md:p-12 text-center bg-[#1a1f35]/30 hover:border-purple-500/50 transition-colors relative">
+              <div className="border-2 border-dashed border-border rounded-lg p-4 md:p-12 text-center bg-secondary/30 hover:border-primary/50 transition-colors relative">
                 <div className="flex flex-col items-center gap-2 md:gap-4">
-                  <div className="w-10 h-10 md:w-16 md:h-16 rounded-full bg-purple-500/10 flex items-center justify-center">
-                    {(() => { const Icon = currentTab.icon; return <Icon className="w-5 h-5 md:w-8 md:h-8 text-purple-400" />; })()}
+                  <div className="w-10 h-10 md:w-16 md:h-16 rounded-full bg-primary/10 flex items-center justify-center">
+                    {(() => { const Icon = currentTab.icon; return <Icon className="w-5 h-5 md:w-8 md:h-8 text-primary" />; })()}
                   </div>
                   <div>
-                    <p className="text-sm md:text-base text-white font-medium mb-0.5">
+                    <p className="text-sm md:text-base text-foreground font-medium mb-0.5">
                       {mode === "video" && "Drag & drop file video di sini"}
                       {mode === "excel" && "Drag & drop file Excel/CSV di sini"}
                       {mode === "photo" && "Drag & drop foto transaksi di sini"}
                     </p>
-                    <p className="text-xs text-gray-400">atau klik untuk memilih file</p>
+                    <p className="text-xs text-muted-foreground">atau klik untuk memilih file</p>
                   </div>
 
                   <label htmlFor="file-upload" className="cursor-pointer">
-                    <div className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium text-sm rounded-md transition-colors">
+                    <div className="px-5 py-2 bg-primary hover:bg-primary/90 text-white font-medium text-sm rounded-md transition-colors">
                       {mode === "video" && "Pilih File Video"}
                       {mode === "excel" && "Pilih File Excel"}
                       {mode === "photo" && "Pilih Foto"}
@@ -442,19 +431,19 @@ const TransaksiUpload = () => {
                   </label>
 
                   {file && (
-                    <p className="text-xs text-green-400 font-medium">✓ {file.name}</p>
+                    <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">✓ {file.name}</p>
                   )}
                 </div>
               </div>
 
-              <p className="text-[11px] text-gray-500">{currentTab.hint}</p>
+              <p className="text-[11px] text-muted-foreground/80">{currentTab.hint}</p>
 
               {/* Form fields */}
               <div className={`grid gap-2 md:gap-4 ${mode === "video" ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-2"}`}>
                 <div>
-                  <label className="text-xs block mb-1 text-gray-300 font-medium">Tanggal Transaksi</label>
+                  <label className="text-xs block mb-1 text-foreground/85 font-medium">Tanggal Transaksi</label>
                   <div className="relative">
-                    <svg className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                     </svg>
                     <Input
@@ -462,7 +451,7 @@ const TransaksiUpload = () => {
                       value={transactionDate}
                       onChange={(e) => setTransactionDate(e.target.value)}
                       disabled={processing}
-                      className="bg-[#1a1f35] border-white/10 text-white text-xs focus:border-purple-500/50 pl-8 h-9
+                      className="bg-secondary border-border text-foreground text-xs focus:border-primary/60 pl-8 h-9
                       [&::-webkit-calendar-picker-indicator]:filter
                       [&::-webkit-calendar-picker-indicator]:invert
                       [&::-webkit-calendar-picker-indicator]:brightness-100
@@ -480,9 +469,9 @@ const TransaksiUpload = () => {
                 {mode === "video" && (
                   <>
                     <div>
-                      <label className="text-xs block mb-1 text-gray-300 font-medium">Zona Waktu HP</label>
+                      <label className="text-xs block mb-1 text-foreground/85 font-medium">Zona Waktu HP</label>
                       <select
-                        className="w-full h-9 rounded-md border border-white/10 bg-[#1a1f35] px-2.5 text-xs text-white focus:border-purple-500/50 focus:outline-none focus:ring-1 focus:ring-purple-500/50"
+                        className="w-full h-9 rounded-md border border-border bg-secondary px-2.5 text-xs text-foreground focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/50"
                         value={videoTz}
                         onChange={(e) => setVideoTz(e.target.value as "WIB" | "WITA")}
                         disabled={processing}
@@ -492,29 +481,29 @@ const TransaksiUpload = () => {
                       </select>
                     </div>
                     <div>
-                      <label className="text-xs block mb-1 text-gray-300 font-medium">Crop atas (%)</label>
+                      <label className="text-xs block mb-1 text-foreground/85 font-medium">Crop atas (%)</label>
                       <div className="relative">
                         <Input
                           type="number"
                           value={cropTop}
                           onChange={(e) => setCropTop(Number(e.target.value) || 0)}
                           disabled={processing}
-                          className="bg-[#1a1f35] border-white/10 text-white text-xs focus:border-purple-500/50 pr-7 h-9"
+                          className="bg-secondary border-border text-foreground text-xs focus:border-primary/60 pr-7 h-9"
                         />
-                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">%</span>
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">%</span>
                       </div>
                     </div>
                     <div>
-                      <label className="text-xs block mb-1 text-gray-300 font-medium">Crop bawah (%)</label>
+                      <label className="text-xs block mb-1 text-foreground/85 font-medium">Crop bawah (%)</label>
                       <div className="relative">
                         <Input
                           type="number"
                           value={cropBottom}
                           onChange={(e) => setCropBottom(Number(e.target.value) || 0)}
                           disabled={processing}
-                          className="bg-[#1a1f35] border-white/10 text-white text-xs focus:border-purple-500/50 pr-7 h-9"
+                          className="bg-secondary border-border text-foreground text-xs focus:border-primary/60 pr-7 h-9"
                         />
-                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">%</span>
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">%</span>
                       </div>
                     </div>
                   </>
@@ -522,9 +511,9 @@ const TransaksiUpload = () => {
               </div>
 
               {/* Info box */}
-              <div className="flex items-start gap-2 p-3 rounded-lg bg-purple-500/5 border border-purple-500/20">
-                <Info className="w-4 h-4 text-purple-400 mt-0.5 shrink-0" />
-                <p className="text-[11px] text-gray-400 leading-relaxed">
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-primary/5 border border-primary/20">
+                <Info className="w-4 h-4 text-primary mt-0.5 shrink-0" />
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
                   {mode === "video" && "Crop atas: abaikan header/tab. Crop bawah: abaikan overlay filter tanggal. Kalau 0 terdeteksi, naikkan crop atas ke 32–35%."}
                   {mode === "excel" && "Header kolom harus mengandung kata: Nominal/Amount/Jumlah (wajib), Jam/Time/Waktu (opsional), Kode/Ref (opsional). Sheet pertama yang dipakai."}
                   {mode === "photo" && "Upload 1 foto struk/screenshot transaksi. OCR akan membaca nominal dan jam otomatis. Pastikan gambar jelas dan tidak blur."}
@@ -536,7 +525,7 @@ const TransaksiUpload = () => {
                 <Button
                   onClick={onProcess}
                   disabled={!file || processing}
-                  className="flex-1 sm:flex-none bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white shadow-lg shadow-purple-500/20 h-9 text-sm"
+                  className="flex-1 sm:flex-none bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm h-9 text-sm rounded-xl"
                 >
                   {processing ? (
                     <>
@@ -554,7 +543,7 @@ const TransaksiUpload = () => {
                   <Button
                     variant="outline"
                     onClick={() => abortRef.current?.abort()}
-                    className="h-9 bg-[#1a1f35] border-white/20 text-gray-300 hover:bg-white/10 text-sm"
+                    className="h-9 bg-secondary border-border text-foreground/85 hover:bg-secondary text-sm"
                   >
                     Batal
                   </Button>
@@ -562,7 +551,7 @@ const TransaksiUpload = () => {
                 <Button
                   variant="outline"
                   onClick={() => navigate("/admin/auto-matching")}
-                  className="flex-1 sm:flex-none h-9 bg-transparent border-purple-500/30 text-purple-400 hover:bg-purple-500/10 text-sm"
+                  className="flex-1 sm:flex-none h-9 bg-transparent border-primary/30 text-primary hover:bg-primary/10 text-sm"
                 >
                   <Sparkles className="w-4 h-4 mr-2" />
                   Buka Auto Matching
@@ -572,8 +561,8 @@ const TransaksiUpload = () => {
               {/* Progress */}
               {processing && (
                 <div className="space-y-2">
-                  <Progress value={progress} className="bg-[#1a1f35] h-2" />
-                  <p className="text-xs text-gray-400 flex items-center gap-2">
+                  <Progress value={progress} className="bg-secondary h-2" />
+                  <p className="text-xs text-muted-foreground flex items-center gap-2">
                     <Loader2 className="w-3 h-3 animate-spin" />
                     {phase} ({Math.round(progress)}%)
                   </p>
@@ -584,38 +573,38 @@ const TransaksiUpload = () => {
 
           {/* Results Table */}
           {results.length > 0 && (
-            <Card className="bg-[#0f1424] border-white/5">
-              <CardHeader className="border-b border-white/5">
-                <CardTitle className="text-base text-white">Hasil ({results.length} transaksi unik)</CardTitle>
+            <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
+              <CardHeader className="border-b border-border">
+                <CardTitle className="text-base text-foreground">Hasil ({results.length} transaksi unik)</CardTitle>
               </CardHeader>
               <CardContent className="pt-4">
                 {ingestSummary && (
-                  <div className="mb-4 p-4 rounded-lg bg-gradient-to-r from-green-500/10 to-purple-500/10 border border-green-500/20">
-                    <p className="text-sm text-gray-300">
-                      Tersimpan: <span className="text-green-400 font-bold text-lg">{ingestSummary.inserted}</span> · 
-                      Duplikat: <span className="text-orange-400 font-bold">{ingestSummary.duplicates_skipped}</span>
+                  <div className="mb-4 p-4 rounded-xl bg-emerald-500/8 border border-emerald-500/20">
+                    <p className="text-sm text-foreground/85">
+                      Tersimpan: <span className="text-emerald-600 dark:text-emerald-400 font-bold text-lg">{ingestSummary.inserted}</span> · 
+                      Duplikat: <span className="text-amber-600 dark:text-amber-400 font-bold">{ingestSummary.duplicates_skipped}</span>
                     </p>
                   </div>
                 )}
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-[#1a1f35] hover:bg-[#1a1f35] border-b border-white/5">
-                        <TableHead className="text-gray-300">Jam</TableHead>
-                        <TableHead className="text-gray-300">Nominal</TableHead>
-                        <TableHead className="text-gray-300">Kode</TableHead>
-                        <TableHead className="text-gray-300">Conf</TableHead>
-                        <TableHead className="text-gray-300">Raw</TableHead>
+                      <TableRow className="bg-secondary hover:bg-secondary border-b border-border">
+                        <TableHead className="text-foreground/85">Jam</TableHead>
+                        <TableHead className="text-foreground/85">Nominal</TableHead>
+                        <TableHead className="text-foreground/85">Kode</TableHead>
+                        <TableHead className="text-foreground/85">Conf</TableHead>
+                        <TableHead className="text-foreground/85">Raw</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {results.map((r, i) => (
-                        <TableRow key={i} className="border-b border-white/5 hover:bg-white/5">
-                          <TableCell className="text-white font-medium">{r.transaction_time}</TableCell>
-                          <TableCell className="text-white">Rp {r.nominal.toLocaleString("id-ID")}</TableCell>
-                          <TableCell className="font-mono text-xs text-gray-300">{r.kode_transaksi || "-"}</TableCell>
-                          <TableCell className="text-gray-300">{r.confidence}%</TableCell>
-                          <TableCell className="text-xs text-gray-400 max-w-[300px] truncate">{r.raw}</TableCell>
+                        <TableRow key={i} className="border-b border-border hover:bg-secondary/70">
+                          <TableCell className="text-foreground font-medium">{r.transaction_time}</TableCell>
+                          <TableCell className="text-foreground">Rp {r.nominal.toLocaleString("id-ID")}</TableCell>
+                          <TableCell className="font-mono text-xs text-foreground/85">{r.kode_transaksi || "-"}</TableCell>
+                          <TableCell className="text-foreground/85">{r.confidence}%</TableCell>
+                          <TableCell className="text-xs text-muted-foreground max-w-[300px] truncate">{r.raw}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import AdminSidebar from "@/components/AdminSidebar";
+import ThemeToggle from "@/components/ThemeToggle";
+import FullscreenToggle from "@/components/FullscreenToggle";
 
 type ConnectionState = "open" | "close" | "connecting" | "scan" | "unknown";
 
@@ -306,57 +308,55 @@ const WAConnection = () => {
   };
 
   const stateConfig = {
-    open:       { label: "Terhubung",       color: "text-green-400",  bg: "bg-green-500/10",  border: "border-green-500/20",  icon: CheckCircle2 },
-    close:      { label: "Terputus",        color: "text-red-400",    bg: "bg-red-500/10",    border: "border-red-500/20",    icon: XCircle },
-    connecting: { label: "Menghubungkan",   color: "text-yellow-400", bg: "bg-yellow-500/10", border: "border-yellow-500/20", icon: Loader2 },
-    scan:       { label: "Menunggu Scan QR", color: "text-blue-400",  bg: "bg-blue-500/10",   border: "border-blue-500/20",   icon: QrCode },
-    unknown:    { label: "Tidak Diketahui", color: "text-gray-400",   bg: "bg-white/5",       border: "border-white/10",      icon: AlertTriangle },
+    open:       { label: "Terhubung",       color: "text-emerald-600 dark:text-emerald-400",  bg: "bg-green-500/10",  border: "border-green-500/20",  icon: CheckCircle2 },
+    close:      { label: "Terputus",        color: "text-rose-600 dark:text-rose-400",    bg: "bg-red-500/10",    border: "border-red-500/20",    icon: XCircle },
+    connecting: { label: "Menghubungkan",   color: "text-amber-600 dark:text-amber-400", bg: "bg-yellow-500/10", border: "border-yellow-500/20", icon: Loader2 },
+    scan:       { label: "Menunggu Scan QR", color: "text-sky-600 dark:text-sky-400",  bg: "bg-blue-500/10",   border: "border-blue-500/20",   icon: QrCode },
+    unknown:    { label: "Tidak Diketahui", color: "text-muted-foreground",   bg: "bg-secondary/70",       border: "border-border",      icon: AlertTriangle },
   };
 
   const cfg = stateConfig[state];
   const StateIcon = cfg.icon;
 
   return (
-    <div className="min-h-screen bg-[#0a0e1a] flex">
+    <div className="min-h-screen bg-background flex">
       <AdminSidebar variant="desktop" />
 
       <div className="flex-1 lg:ml-56 flex flex-col min-h-screen">
-        {/* Mobile header */}
-        <header className="sticky top-0 z-20 bg-[#0a0e1a]/95 backdrop-blur border-b border-white/5 px-4 py-3 flex items-center justify-between lg:hidden">
-          <Sheet>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="sm" className="text-gray-400 hover:text-white">
-                <Menu className="w-5 h-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="p-0 w-56 bg-[#0f1424] border-white/5">
-              <SheetTitle className="sr-only">Menu Navigasi</SheetTitle>
-              <AdminSidebar variant="drawer" />
-            </SheetContent>
-          </Sheet>
-          <span className="text-sm font-semibold text-white">WA Connection</span>
-          <Button variant="ghost" size="sm" className="text-gray-400 hover:text-red-400" onClick={logout}>
-            <LogOut className="w-4 h-4" />
-          </Button>
+        {/* Mobile header (unified style — menu is in bottom dock) */}
+        <header className="sticky top-0 z-20 bg-card/90 backdrop-blur-lg border-b border-border/80 px-4 h-14 flex items-center justify-between gap-3 lg:hidden">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-sm shadow-primary/20">
+              <Wifi className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-[15px] font-bold text-foreground truncate leading-tight">WA Connection</h1>
+              <p className="text-[11px] text-muted-foreground truncate leading-tight mt-0.5">Kelola koneksi Evolution API</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <FullscreenToggle />
+            <ThemeToggle />
+          </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-6 space-y-5 max-w-2xl mx-auto w-full">
-          {/* Header */}
-          <div className="flex items-center gap-3">
+        <main className="flex-1 p-3.5 pb-24 md:p-6 md:pb-6 space-y-4 md:space-y-5 max-w-2xl mx-auto w-full">
+          {/* Header (desktop) */}
+          <div className="hidden lg:flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-green-500/10 flex items-center justify-center">
-              <Wifi className="w-5 h-5 text-green-400" />
+              <Wifi className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-white">WhatsApp Instance Manager</h1>
-              <p className="text-xs text-gray-400">Kelola koneksi Evolution API</p>
+              <h1 className="text-lg font-bold text-foreground">WhatsApp Instance Manager</h1>
+              <p className="text-xs text-muted-foreground">Kelola koneksi Evolution API</p>
             </div>
           </div>
 
           {/* ── Status instance utama ── */}
-          <Card className="bg-[#0f1424] border-white/5">
-            <CardHeader className="p-4 pb-3 border-b border-white/5">
-              <CardTitle className="text-sm font-semibold text-white flex items-center gap-2">
-                <WifiOff className="w-4 h-4 text-gray-400" />
+          <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
+            <CardHeader className="p-4 pb-3 border-b border-border">
+              <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <WifiOff className="w-4 h-4 text-muted-foreground" />
                 Instance Aktif
               </CardTitle>
             </CardHeader>
@@ -366,11 +366,11 @@ const WAConnection = () => {
                 <StateIcon className={`w-5 h-5 shrink-0 ${cfg.color} ${state === "connecting" ? "animate-spin" : ""}`} />
                 <div className="flex-1 min-w-0">
                   <p className={`font-semibold text-sm ${cfg.color}`}>{cfg.label}</p>
-                  {stateRaw && <p className="text-xs text-gray-500 mt-0.5">state: <code className="text-gray-400">{stateRaw}</code></p>}
-                  {lastChecked && <p className="text-xs text-gray-600 mt-0.5">Dicek: {lastChecked.toLocaleTimeString("id-ID")}</p>}
+                  {stateRaw && <p className="text-xs text-muted-foreground/80 mt-0.5">state: <code className="text-muted-foreground">{stateRaw}</code></p>}
+                  {lastChecked && <p className="text-xs text-muted-foreground/70 mt-0.5">Dicek: {lastChecked.toLocaleTimeString("id-ID")}</p>}
                 </div>
                 {autoRefresh && (
-                  <div className="flex items-center gap-1.5 text-xs text-yellow-400 shrink-0">
+                  <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 shrink-0">
                     <Loader2 className="w-3 h-3 animate-spin" />
                     <span>Auto-cek...</span>
                   </div>
@@ -381,7 +381,7 @@ const WAConnection = () => {
               <div className="flex gap-2">
                 <Button
                   variant="outline" size="sm"
-                  className="flex-1 h-9 text-xs border-white/20 text-gray-300 hover:bg-white/10 gap-1.5"
+                  className="flex-1 h-9 text-xs border-border text-foreground/85 hover:bg-secondary gap-1.5"
                   onClick={checkState} disabled={loadingState}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingState ? "animate-spin" : ""}`} />
@@ -389,7 +389,7 @@ const WAConnection = () => {
                 </Button>
                 <Button
                   variant="outline" size="sm"
-                  className="flex-1 h-9 text-xs border-orange-500/30 text-orange-400 hover:bg-orange-500/10 gap-1.5"
+                  className="flex-1 h-9 text-xs border-orange-500/30 text-amber-600 dark:text-amber-400 hover:bg-orange-500/10 gap-1.5"
                   onClick={handleRestart} disabled={loadingRestart}
                 >
                   {loadingRestart ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
@@ -410,22 +410,22 @@ const WAConnection = () => {
                 <AlertDialogTrigger asChild>
                   <Button
                     variant="outline" size="sm"
-                    className="w-full h-9 text-xs border-red-500/30 text-red-400 hover:bg-red-500/10 gap-1.5"
+                    className="w-full h-9 text-xs border-red-500/30 text-rose-600 dark:text-rose-400 hover:bg-red-500/10 gap-1.5"
                     disabled={loadingLogout}
                   >
                     {loadingLogout ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Power className="w-3.5 h-3.5" />}
                     Logout Instance Aktif
                   </Button>
                 </AlertDialogTrigger>
-                <AlertDialogContent className="bg-[#0f1424] border-white/10">
+                <AlertDialogContent className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
                   <AlertDialogHeader>
-                    <AlertDialogTitle className="text-white">Logout Instance?</AlertDialogTitle>
-                    <AlertDialogDescription className="text-gray-400">
+                    <AlertDialogTitle className="text-foreground">Logout Instance?</AlertDialogTitle>
+                    <AlertDialogDescription className="text-muted-foreground">
                       Instance akan di-logout dari WhatsApp. Kamu perlu scan QR lagi untuk reconnect.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel className="border-white/10 text-gray-300 hover:bg-white/5">Batal</AlertDialogCancel>
+                    <AlertDialogCancel className="border-border text-foreground/85 hover:bg-secondary/70">Batal</AlertDialogCancel>
                     <AlertDialogAction onClick={handleLogout} className="bg-red-600 hover:bg-red-700 text-white">
                       Ya, Logout
                     </AlertDialogAction>
@@ -437,12 +437,12 @@ const WAConnection = () => {
 
           {/* ── QR Code ── */}
           {(qrBase64 || pairingCode) && (
-            <Card className="bg-[#0f1424] border-green-500/20 shadow-[0_0_30px_rgba(34,197,94,0.08)]">
-              <CardHeader className="p-4 pb-3 border-b border-white/5">
-                <CardTitle className="text-sm font-semibold text-white flex items-center gap-2">
-                  <QrCode className="w-4 h-4 text-green-400" />
+            <Card className="bg-card border-green-500/20 shadow-sm">
+              <CardHeader className="p-4 pb-3 border-b border-border">
+                <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <QrCode className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   Scan QR Code
-                  <span className="ml-auto text-xs font-normal text-yellow-400 flex items-center gap-1">
+                  <span className="ml-auto text-xs font-normal text-amber-600 dark:text-amber-400 flex items-center gap-1">
                     <Loader2 className="w-3 h-3 animate-spin" />
                     Menunggu scan...
                   </span>
@@ -456,13 +456,13 @@ const WAConnection = () => {
                 )}
                 {pairingCode && (
                   <div className="text-center">
-                    <p className="text-xs text-gray-500 mb-1">Atau gunakan pairing code:</p>
-                    <code className="text-2xl font-bold tracking-widest text-green-400 bg-green-500/10 px-4 py-2 rounded-lg block">
+                    <p className="text-xs text-muted-foreground/80 mb-1">Atau gunakan pairing code:</p>
+                    <code className="text-2xl font-bold tracking-widest text-emerald-600 dark:text-emerald-400 bg-green-500/10 px-4 py-2 rounded-lg block">
                       {pairingCode}
                     </code>
                   </div>
                 )}
-                <p className="text-xs text-gray-500 text-center">
+                <p className="text-xs text-muted-foreground/80 text-center">
                   Buka WhatsApp → Perangkat Tertaut → Tautkan Perangkat → Scan QR
                 </p>
               </CardContent>
@@ -470,14 +470,14 @@ const WAConnection = () => {
           )}
 
           {/* ── Semua Instance ── */}
-          <Card className="bg-[#0f1424] border-white/5">
-            <CardHeader className="p-4 pb-3 border-b border-white/5">
-              <CardTitle className="text-sm font-semibold text-white flex items-center gap-2">
-                <ServerCrash className="w-4 h-4 text-purple-400" />
+          <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
+            <CardHeader className="p-4 pb-3 border-b border-border">
+              <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <ServerCrash className="w-4 h-4 text-primary" />
                 Semua Instance
                 <button
                   onClick={fetchInstances}
-                  className="ml-auto text-gray-500 hover:text-gray-300 transition-colors"
+                  className="ml-auto text-muted-foreground/80 hover:text-foreground/85 transition-colors"
                   disabled={loadingInstances}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingInstances ? "animate-spin" : ""}`} />
@@ -487,12 +487,12 @@ const WAConnection = () => {
             <CardContent className="p-0">
               {loadingInstances ? (
                 <div className="flex items-center justify-center py-8">
-                  <Loader2 className="w-5 h-5 animate-spin text-gray-400" />
+                  <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                 </div>
               ) : instances.length === 0 ? (
-                <p className="text-xs text-gray-500 text-center py-8">Tidak ada instance ditemukan</p>
+                <p className="text-xs text-muted-foreground/80 text-center py-8">Tidak ada instance ditemukan</p>
               ) : (
-                <div className="divide-y divide-white/5">
+                <div className="divide-y divide-border">
                   {instances.map((inst) => {
                     const name = inst.instance?.instanceName || "—";
                     const status = (inst.instance?.state || inst.instance?.status || "unknown").toLowerCase();
@@ -500,32 +500,32 @@ const WAConnection = () => {
                     const isDeleting = deletingInstance === name;
                     return (
                       <div key={name} className="flex items-center gap-3 px-4 py-3">
-                        <div className={`w-2 h-2 rounded-full shrink-0 ${isOpen ? "bg-green-400" : "bg-gray-600"}`} />
+                        <div className={`w-2 h-2 rounded-full shrink-0 ${isOpen ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-white truncate">{name}</p>
-                          <p className={`text-xs ${isOpen ? "text-green-400" : "text-gray-500"}`}>{status}</p>
+                          <p className="text-sm font-medium text-foreground truncate">{name}</p>
+                          <p className={`text-xs ${isOpen ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground/80"}`}>{status}</p>
                         </div>
                         {/* Delete button */}
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <Button
                               variant="ghost" size="sm"
-                              className="h-7 w-7 p-0 text-gray-600 hover:text-red-400 hover:bg-red-500/10"
+                              className="h-7 w-7 p-0 text-muted-foreground/70 hover:text-rose-600 dark:text-rose-400 hover:bg-red-500/10"
                               disabled={isDeleting}
                             >
                               {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                             </Button>
                           </AlertDialogTrigger>
-                          <AlertDialogContent className="bg-[#0f1424] border-white/10">
+                          <AlertDialogContent>
                             <AlertDialogHeader>
-                              <AlertDialogTitle className="text-white">Hapus Instance?</AlertDialogTitle>
-                              <AlertDialogDescription className="text-gray-400">
-                                Instance <span className="text-white font-medium">{name}</span> akan dihapus permanen dari Evolution API.
+                              <AlertDialogTitle className="text-foreground">Hapus Instance?</AlertDialogTitle>
+                              <AlertDialogDescription className="text-muted-foreground">
+                                Instance <span className="text-foreground font-semibold">{name}</span> akan dihapus permanen dari Evolution API.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                              <AlertDialogCancel className="border-white/10 text-gray-300 hover:bg-white/5">Batal</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => handleDelete(name)} className="bg-red-600 hover:bg-red-700 text-white">
+                              <AlertDialogCancel>Batal</AlertDialogCancel>
+                              <AlertDialogAction onClick={() => handleDelete(name)} className="bg-destructive hover:bg-destructive/90 text-destructive-foreground">
                                 Ya, Hapus
                               </AlertDialogAction>
                             </AlertDialogFooter>
@@ -538,11 +538,11 @@ const WAConnection = () => {
               )}
 
               {/* Tombol buat instance baru */}
-              <div className="p-4 border-t border-white/5">
+              <div className="p-4 border-t border-border">
                 {!showCreate ? (
                   <Button
                     variant="outline" size="sm"
-                    className="w-full h-9 text-xs border-purple-500/30 text-purple-400 hover:bg-purple-500/10 gap-1.5"
+                    className="w-full h-9 text-xs border-primary/30 text-primary hover:bg-primary/10 gap-1.5"
                     onClick={() => setShowCreate(true)}
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -550,36 +550,36 @@ const WAConnection = () => {
                   </Button>
                 ) : (
                   <div className="space-y-3">
-                    <p className="text-xs font-semibold text-white">Buat Instance Baru</p>
+                    <p className="text-xs font-semibold text-foreground">Buat Instance Baru</p>
                     <div className="space-y-1.5">
-                      <Label className="text-xs text-gray-400">Nama Instance <span className="text-red-400">*</span></Label>
+                      <Label className="text-xs text-muted-foreground">Nama Instance <span className="text-rose-600 dark:text-rose-400">*</span></Label>
                       <Input
                         value={newName}
                         onChange={(e) => setNewName(e.target.value)}
                         placeholder="contoh: AnggrekHitam2"
-                        className="h-8 text-xs bg-[#1a1f35] border-white/10 text-white"
+                        className="h-8 text-xs bg-secondary border-border text-foreground"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs text-gray-400">Nomor WA (opsional)</Label>
+                      <Label className="text-xs text-muted-foreground">Nomor WA (opsional)</Label>
                       <Input
                         value={newNumber}
                         onChange={(e) => setNewNumber(e.target.value)}
                         placeholder="628xxx (tanpa +)"
-                        className="h-8 text-xs bg-[#1a1f35] border-white/10 text-white"
+                        className="h-8 text-xs bg-secondary border-border text-foreground"
                       />
                     </div>
                     <div className="flex gap-2">
                       <Button
                         variant="outline" size="sm"
-                        className="flex-1 h-8 text-xs border-white/10 text-gray-400 hover:bg-white/5"
+                        className="flex-1 h-8 text-xs border-border text-muted-foreground hover:bg-secondary/70"
                         onClick={() => { setShowCreate(false); setNewName(""); setNewNumber(""); }}
                       >
                         Batal
                       </Button>
                       <Button
                         size="sm"
-                        className="flex-1 h-8 text-xs bg-purple-600 hover:bg-purple-700 text-white gap-1.5"
+                        className="flex-1 h-8 text-xs bg-primary hover:bg-primary/90 text-white gap-1.5"
                         onClick={handleCreate} disabled={creating || !newName.trim()}
                       >
                         {creating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}

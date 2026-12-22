@@ -15,8 +15,12 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter,
   AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
+import { motion } from "framer-motion";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
+import ThemeToggle from "@/components/ThemeToggle";
+import FullscreenToggle from "@/components/FullscreenToggle";
+import { AnimatedNumber, MOTION_EASE, SmoothSegmentedTabs } from "@/components/MotionPrimitives";
 
 // ─── Types ───────────────────────────────────────────────────
 type WlCategory = "500k+" | "<500k";
@@ -101,6 +105,7 @@ export default function ParsePembayaran() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [dbCount, setDbCount] = useState<number | null>(null);
   const [search, setSearch] = useState("");
+  const [mobileView, setMobileView] = useState<"payment" | "whitelist">("payment");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [approving, setApproving] = useState<string | null>(null);
@@ -149,6 +154,28 @@ export default function ParsePembayaran() {
   const [wlEditLabel, setWlEditLabel] = useState("");
   const [wlEditCategory, setWlEditCategory] = useState<WlCategory>("500k+");
   const [wlSaving, setWlSaving] = useState(false);
+  const [wlSearch, setWlSearch] = useState("");
+
+  const filteredWhitelist = (() => {
+    const q = wlSearch.trim().toLowerCase();
+    if (!q) return whitelist;
+    const qDigits = q.replace(/\D/g, "");
+    const qDigitsNorm = qDigits.startsWith("0") ? `62${qDigits.slice(1)}` : qDigits;
+    const qDigitsLocal = qDigits.startsWith("62") ? `0${qDigits.slice(2)}` : qDigits;
+    return whitelist.filter(w => {
+      const labelMatch = (w.label || "").toLowerCase().includes(q);
+      const phoneRaw = (w.phone || "").toLowerCase();
+      const phoneDigits = phoneRaw.replace(/\D/g, "");
+      const phoneMatch =
+        phoneRaw.includes(q) ||
+        (qDigits.length > 0 && (
+          phoneDigits.includes(qDigits) ||
+          phoneDigits.includes(qDigitsNorm) ||
+          phoneDigits.includes(qDigitsLocal)
+        ));
+      return labelMatch || phoneMatch;
+    });
+  })();
 
   const fetchEntries = useCallback(async () => {
     setLoading(true);
@@ -546,99 +573,137 @@ export default function ParsePembayaran() {
   const totalNominal = filtered.reduce((s, e) => s + toNum(e.total_get), 0);
 
   return (
-    <div className="flex h-screen bg-[#0a0e1a] text-white overflow-hidden">
+    <div className="flex h-screen bg-background text-foreground overflow-hidden">
       <AdminSidebar />
 
       <div className="flex-1 flex flex-col lg:ml-56 overflow-hidden">
-        {/* Mobile header */}
-        <div className="lg:hidden flex items-center gap-3 px-4 py-3 bg-[#0f1424] border-b border-white/5">
-          <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="text-gray-400">
-                {drawerOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="p-0 w-56 bg-[#0f1424] border-r border-white/5">
-              <AdminSidebar variant="drawer" onNavigate={() => setDrawerOpen(false)} />
-            </SheetContent>
-          </Sheet>
-          <span className="font-semibold text-sm">Payment</span>
+        {/* Mobile header (unified style) */}
+        <header className="lg:hidden flex items-center justify-between gap-3 px-4 h-14 bg-card border-b border-border/80 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-sm shadow-primary/20">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-bold text-[15px] text-foreground truncate leading-tight">Payment</h1>
+              <p className="text-[11px] text-muted-foreground truncate leading-tight mt-0.5">Pembayaran &amp; Whitelist WA</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="icon"
+              className="w-9 h-9 rounded-xl border-border bg-secondary/75 hover:bg-secondary text-foreground"
+              onClick={fetchEntries}
+              disabled={loading}
+              aria-label="Refresh"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            </Button>
+            <FullscreenToggle />
+            <ThemeToggle />
+          </div>
+        </header>
+
+        {/* Mobile docked 50/50 Payment | Whitelist switcher (outside scroll container so nothing clips behind it) */}
+        <div className="lg:hidden shrink-0 px-3.5 py-2 bg-card border-b border-border">
+          <SmoothSegmentedTabs
+            layoutId="payment-mobile-view-tab"
+            value={mobileView}
+            onChange={(v) => setMobileView(v as "payment" | "whitelist")}
+            fullWidth
+            size="md"
+            options={[
+              { value: "payment", label: "Payment", count: filtered.length },
+              { value: "whitelist", label: "Whitelist", count: whitelist.length, accent: "success" },
+            ]}
+          />
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-4">
-          {/* Header */}
-          <div className="flex items-center justify-between gap-3">
+        <div className="flex-1 overflow-y-auto p-3.5 pb-28 lg:p-6 lg:pb-6 space-y-3.5 lg:space-y-4">
+          {/* Header (desktop) */}
+          <div className="hidden lg:flex items-center justify-between gap-3">
             <div>
-              <h1 className="text-xl font-bold text-white">Payment</h1>
-              <p className="text-sm text-gray-400 mt-0.5">
+              <h1 className="text-xl font-bold text-foreground tracking-tight">Payment</h1>
+              <p className="text-sm text-muted-foreground mt-0.5">
                 Data pembayaran yang dikirim admin via WhatsApp, di-parse otomatis.
               </p>
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-gray-400 hover:text-white gap-1.5"
-              onClick={fetchEntries}
-              disabled={loading}
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
-            </Button>
+            <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.96 }}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-border bg-card hover:bg-secondary text-foreground gap-1.5 rounded-xl h-10 px-4"
+                onClick={fetchEntries}
+                disabled={loading}
+              >
+                <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                Refresh
+              </Button>
+            </motion.div>
           </div>
 
           {/* Summary bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
             {[
-              { label: "Total Entri", value: filtered.length, color: "text-blue-400" },
-              { label: "Approved", value: filtered.filter(e => e.approved_at).length, color: "text-emerald-400" },
-              { label: "Pending", value: filtered.filter(e => !e.approved_at).length, color: "text-amber-400" },
-              { label: "Total Nominal", value: `Rp ${fmt(totalNominal)}`, color: "text-purple-400" },
-            ].map(s => (
-              <div key={s.label} className="bg-[#0f1424] border border-white/5 rounded-lg px-3 py-2 text-center">
-                <div className={`text-base font-bold ${s.color}`}>{s.value}</div>
-                <div className="text-[10px] text-gray-500">{s.label}</div>
-              </div>
+              { label: "Total Entri", value: filtered.length, isMoney: false, color: "text-foreground" },
+              { label: "Approved", value: filtered.filter(e => e.approved_at).length, isMoney: false, color: "text-emerald-600 dark:text-emerald-400" },
+              { label: "Pending", value: filtered.filter(e => !e.approved_at).length, isMoney: false, color: "text-amber-600 dark:text-amber-400" },
+              { label: "Total Nominal", value: totalNominal, isMoney: true, color: "text-primary" },
+            ].map((s, idx) => (
+              <motion.div
+                key={s.label}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.28, delay: idx * 0.04, ease: MOTION_EASE }}
+                whileHover={{ y: -2 }}
+                className="bg-card border border-border rounded-xl px-4 py-3 shadow-sm hover:border-primary/30 transition-colors"
+              >
+                <div className="text-[11px] font-medium text-muted-foreground mb-1">{s.label}</div>
+                <div className={`font-mono text-lg font-bold tabular-nums leading-tight truncate ${s.color}`}>
+                  {s.isMoney ? `Rp ${fmt(s.value)}` : <AnimatedNumber value={s.value} />}
+                </div>
+              </motion.div>
             ))}
           </div>
 
           {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+          <div className={`relative ${mobileView === "whitelist" ? "hidden lg:block" : "block"}`}>
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Cari kode, nama, bank, no. rek..."
-              className="pl-9 bg-[#0f1424] border-white/10 text-white placeholder:text-gray-600 focus-visible:ring-purple-500/50"
+              className="pl-10 bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none text-foreground placeholder:text-muted-foreground/70 focus-visible:ring-primary h-10 rounded-xl"
             />
           </div>
 
           {/* Fetch error */}
           {fetchError && (
-            <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-              <p className="text-sm text-red-400">Gagal memuat data: <code className="text-xs">{fetchError}</code></p>
+            <div className="bg-destructive/10 border border-destructive/30 rounded-xl px-4 py-3 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
+              <p className="text-sm text-destructive">Gagal memuat data: <code className="text-xs font-mono">{fetchError}</code></p>
             </div>
           )}
 
-          {/* ─── Main layout: cards kiri, whitelist kanan (desktop) / stack (mobile) ── */}
+          {/* ─── Main layout: cards kiri, whitelist kanan (desktop) / tabbed (mobile) ── */}
           <div className="flex flex-col lg:flex-row gap-4 items-start">
 
             {/* ── Payment cards ── */}
-            <div className="flex-1 min-w-0 w-full space-y-2">
+            <div className={`flex-1 min-w-0 w-full space-y-2 ${mobileView === "whitelist" ? "hidden lg:block" : "block"}`}>
               {/* Bulk action bar */}
               {!loading && filtered.length > 0 && (
-                <div className="flex items-center justify-between gap-3 bg-[#0f1424] border border-white/5 rounded-lg px-3 py-2">
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-card border border-border/80 rounded-xl px-3 py-2.5 shadow-sm">
+                  <label className="flex items-center gap-2 cursor-pointer select-none min-h-[32px]">
                     <Checkbox
                       checked={allSelected}
                       onCheckedChange={toggleSelectAll}
-                      className="border-white/20 data-[state=checked]:bg-purple-600 data-[state=checked]:border-purple-600"
+                      className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                     />
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
                       {selected.size > 0 ? `${selected.size} dipilih` : "Pilih semua"}
                     </span>
                   </label>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {/* Sort Total Get: off → desc → asc → off */}
                     <Button
                       size="sm"
@@ -646,10 +711,10 @@ export default function ParsePembayaran() {
                       onClick={() => setSortTotal(prev =>
                         prev === null ? "desc" : prev === "desc" ? "asc" : null
                       )}
-                      className={`h-7 px-2 gap-1.5 text-xs ${
+                      className={`h-8 px-2.5 gap-1.5 text-xs rounded-lg ${
                         sortTotal
-                          ? "bg-purple-500/15 text-purple-300 hover:bg-purple-500/25 hover:text-purple-200"
-                          : "text-gray-400 hover:text-white"
+                          ? "bg-primary/12 text-primary hover:bg-primary/20"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                       title="Urutkan berdasarkan Total Get"
                     >
@@ -658,7 +723,7 @@ export default function ParsePembayaran() {
                         : <ArrowDownWideNarrow className="w-3.5 h-3.5" />}
                       Total
                       {sortTotal && (
-                        <span className="text-[10px] text-purple-400/80">
+                        <span className="text-[10px] opacity-80">
                           {sortTotal === "desc" ? "terbesar" : "terkecil"}
                         </span>
                       )}
@@ -671,12 +736,12 @@ export default function ParsePembayaran() {
                       onClick={() => setSortStatus(prev =>
                         prev === null ? "pending" : prev === "pending" ? "approved" : null
                       )}
-                      className={`h-7 px-2 gap-1.5 text-xs ${
+                      className={`h-8 px-2.5 gap-1.5 text-xs rounded-lg ${
                         sortStatus === "pending"
-                          ? "bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 hover:text-amber-200"
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25"
                           : sortStatus === "approved"
-                          ? "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 hover:text-emerald-200"
-                          : "text-gray-400 hover:text-white"
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                       title="Urutkan berdasarkan Status (Pending/Approved)"
                     >
@@ -695,7 +760,7 @@ export default function ParsePembayaran() {
                       variant="ghost"
                       onClick={handleDeleteAllApproved}
                       disabled={deletingApproved}
-                      className="h-7 px-2 gap-1.5 text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                      className="h-8 px-2.5 gap-1.5 text-xs rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
                       title="Hapus semua entri yang sudah Approved"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -732,14 +797,14 @@ export default function ParsePembayaran() {
 
               {loading && (
                 <div className="flex items-center justify-center py-16">
-                  <RefreshCw className="w-6 h-6 text-purple-400 animate-spin" />
+                  <RefreshCw className="w-6 h-6 text-primary animate-spin" />
                 </div>
               )}
 
               {!loading && filtered.length === 0 && !fetchError && (
-                <div className="bg-[#0f1424] border border-white/5 rounded-xl p-10 text-center">
-                  <AlertTriangle className="w-8 h-8 text-yellow-400 mx-auto mb-3" />
-                  <p className="text-sm text-gray-400">
+                <div className="bg-card border border-border rounded-xl p-10 text-center">
+                  <AlertTriangle className="w-8 h-8 text-amber-600 dark:text-amber-400 mx-auto mb-3" />
+                  <p className="text-sm text-muted-foreground">
                     {search
                       ? "Tidak ada entri yang cocok dengan pencarian."
                       : dbCount === null
@@ -780,39 +845,43 @@ export default function ParsePembayaran() {
                     };
 
                     return (
-                      <div
+                      <motion.div
                         key={entry.id}
-                        className={`bg-[#0f1424] border rounded-lg flex flex-col ${
-                          isChecked ? "border-purple-500/50"
-                            : isApproved ? "border-emerald-500/20"
-                            : hasPhone ? "border-green-500/20" : "border-white/5"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.24, ease: MOTION_EASE }}
+                        whileHover={{ y: -2, transition: { duration: 0.16, ease: MOTION_EASE } }}
+                        className={`bg-card border rounded-xl flex flex-col shadow-sm hover:shadow-md transition-colors ${
+                          isChecked ? "border-primary/60 ring-1 ring-primary/20"
+                            : isApproved ? "border-emerald-500/25 hover:border-emerald-500/45"
+                            : hasPhone ? "border-emerald-500/20 hover:border-primary/35" : "border-border hover:border-primary/30"
                         }`}
                       >
                         {/* Header: checkbox + group + status + bank */}
-                        <div className="flex items-center gap-1.5 px-2 pt-2">
+                        <div className="flex items-center gap-1.5 px-2.5 pt-2.5">
                           <Checkbox
                             checked={isChecked}
                             onCheckedChange={() => toggleSelect(entry.id)}
-                            className="shrink-0 h-3.5 w-3.5 border-white/20 data-[state=checked]:bg-purple-600 data-[state=checked]:border-purple-600"
+                            className="shrink-0 h-3.5 w-3.5 border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                           />
                           <div
                             className="flex items-center gap-1 group/gcopy flex-1 min-w-0 w-fit cursor-pointer"
                             onClick={copyGroup}
                             title={entry.group_name || ""}
                           >
-                            <span className="text-[11px] font-bold text-white truncate">
+                            <span className="text-[11px] font-bold text-foreground truncate">
                               {gName}
                             </span>
-                            <span className="text-gray-600 group-hover/gcopy:text-white transition-colors shrink-0">
+                            <span className="text-muted-foreground/70 group-hover/gcopy:text-foreground transition-colors shrink-0">
                               {copiedGroup === entry.id
-                                ? <Check className="w-2.5 h-2.5 text-green-400" />
+                                ? <Check className="w-2.5 h-2.5 text-emerald-500" />
                                 : <Copy className="w-2.5 h-2.5" />}
                             </span>
                           </div>
                           <Badge className={`text-[9px] px-1 py-0 gap-0.5 border shrink-0 ${
                             isApproved
-                              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                              : "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                              : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
                           }`}>
                             {isApproved
                               ? <CheckCircle2 className="w-2.5 h-2.5" />
@@ -823,8 +892,8 @@ export default function ParsePembayaran() {
                           <Badge
                             className={`text-[9px] px-1 py-0 gap-0.5 border shrink-0 ${
                               imgSent
-                                ? "bg-sky-500/10 text-sky-400 border-sky-500/20"
-                                : "bg-gray-500/10 text-gray-500 border-white/10"
+                                ? "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20"
+                                : "bg-secondary/80 text-muted-foreground border-border"
                             }`}
                             title={imgSent
                               ? `Gambar terkirim ${fmtDate(entry.image_sent_at!)}`
@@ -836,7 +905,7 @@ export default function ParsePembayaran() {
                             {imgSent ? "Terkirim" : "No Img"}
                           </Badge>
                           {entry.bank && (
-                            <Badge className="text-[9px] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1 py-0 shrink-0">
+                            <Badge className="text-[9px] bg-blue-500/10 text-sky-600 dark:text-sky-400 border border-blue-500/20 px-1 py-0 shrink-0">
                               {entry.bank}
                             </Badge>
                           )}
@@ -850,30 +919,30 @@ export default function ParsePembayaran() {
                           <div className="min-w-0 flex-1">
                             {tagDisplay ? (
                               <div className="flex items-center gap-1 group/copy w-fit" onClick={copyPhone}>
-                                <span className="text-[11px] font-mono text-green-400 leading-none">{tagDisplay}</span>
-                                <span className="text-gray-600 group-hover/copy:text-green-400 transition-colors">
+                                <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 leading-none">{tagDisplay}</span>
+                                <span className="text-muted-foreground/70 group-hover/copy:text-emerald-600 dark:text-emerald-400 transition-colors">
                                   {copiedPhone === entry.id
-                                    ? <Check className="w-2.5 h-2.5 text-green-400" />
+                                    ? <Check className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400" />
                                     : <Copy className="w-2.5 h-2.5" />}
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-[11px] text-gray-600">—</span>
+                              <span className="text-[11px] text-muted-foreground/70">—</span>
                             )}
-                            <div className="text-[13px] font-semibold text-white truncate leading-tight">
-                              {entry.nama || <span className="text-gray-600 font-normal text-[11px]">—</span>}
+                            <div className="text-[13px] font-semibold text-foreground truncate leading-tight">
+                              {entry.nama || <span className="text-muted-foreground/70 font-normal text-[11px]">—</span>}
                             </div>
                           </div>
                           <div className="text-right shrink-0">
-                            <div className="text-[13px] font-bold text-purple-300 leading-tight">
+                            <div className="font-mono text-[13px] font-bold text-primary leading-tight tabular-nums">
                               {toNum(entry.total_get) > 0 ? `Rp ${fmt(toNum(entry.total_get))}` : "—"}
                             </div>
-                            <div className="text-[9px] text-gray-600 leading-none">{entry.kode || ""}</div>
+                            <div className="text-[9px] text-muted-foreground/70 leading-none">{entry.kode || ""}</div>
                           </div>
                         </div>
 
                         {/* Detail ringkas — baris padat, bukan grid label/value */}
-                        <div className={`border-t border-white/5 px-2 py-1.5 space-y-1 flex-1 text-[11px] ${
+                        <div className={`border-t border-border px-2 py-1.5 space-y-1 flex-1 text-[11px] ${
                           expanded || editing ? "block" : "hidden sm:block"
                         }`}>
                           <Row label="No. Rek" value={entry.norek} mono />
@@ -886,7 +955,7 @@ export default function ParsePembayaran() {
                                pesan Approved sesuai hasilnya. */
                             <div className="space-y-1.5 py-0.5">
                               <div>
-                                <span className="text-[10px] text-gray-500">Tag member</span>
+                                <span className="text-[10px] text-muted-foreground/80">Tag member</span>
                                 <Input
                                   value={editTag}
                                   onChange={e => setEditTag(e.target.value)}
@@ -895,11 +964,11 @@ export default function ParsePembayaran() {
                                     if (e.key === "Escape") cancelEdit();
                                   }}
                                   placeholder="08xxx"
-                                  className="bg-black/30 border-white/10 text-green-400 font-mono placeholder:text-gray-600 text-[11px] h-7 mt-0.5 focus-visible:ring-purple-500/50"
+                                  className="bg-secondary/60 border-border text-emerald-600 dark:text-emerald-400 font-mono placeholder:text-muted-foreground/70 text-[11px] h-7 mt-0.5 focus-visible:ring-primary/50"
                                 />
                               </div>
                               <div>
-                                <span className="text-[10px] text-gray-500">Note</span>
+                                <span className="text-[10px] text-muted-foreground/80">Note</span>
                                 <Input
                                   value={editNote}
                                   onChange={e => setEditNote(e.target.value)}
@@ -908,7 +977,7 @@ export default function ParsePembayaran() {
                                     if (e.key === "Escape") cancelEdit();
                                   }}
                                   placeholder="Potlun / Opslun / 🆑 / Full"
-                                  className="bg-black/30 border-white/10 text-white placeholder:text-gray-600 text-[11px] h-7 mt-0.5 focus-visible:ring-purple-500/50"
+                                  className="bg-secondary/60 border-border text-foreground placeholder:text-muted-foreground/70 text-[11px] h-7 mt-0.5 focus-visible:ring-primary/50"
                                 />
                               </div>
                               <div className="flex items-center gap-1 pt-0.5">
@@ -916,7 +985,7 @@ export default function ParsePembayaran() {
                                   size="sm"
                                   onClick={handleEditSave}
                                   disabled={editSaving}
-                                  className="bg-purple-600 hover:bg-purple-700 text-white h-6 px-2 gap-1 text-[10px] flex-1"
+                                  className="bg-primary hover:bg-primary/90 text-white h-6 px-2 gap-1 text-[10px] flex-1"
                                 >
                                   <Check className="w-3 h-3" />
                                   {editSaving ? "..." : "Simpan"}
@@ -926,7 +995,7 @@ export default function ParsePembayaran() {
                                   variant="ghost"
                                   onClick={cancelEdit}
                                   disabled={editSaving}
-                                  className="text-gray-500 hover:text-white h-6 px-2 text-[10px]"
+                                  className="text-muted-foreground/80 hover:text-foreground h-6 px-2 text-[10px]"
                                 >
                                   Batal
                                 </Button>
@@ -944,10 +1013,10 @@ export default function ParsePembayaran() {
                         }`}>
                           {entry.raw_text ? (
                             <details className="group flex-1 min-w-0">
-                              <summary className="text-[10px] text-gray-600 cursor-pointer hover:text-gray-400 select-none">
+                              <summary className="text-[10px] text-muted-foreground/70 cursor-pointer hover:text-muted-foreground select-none">
                                 Teks asli
                               </summary>
-                              <pre className="mt-1.5 text-[10px] text-gray-400 bg-black/30 rounded p-1.5 whitespace-pre-wrap font-mono leading-snug">
+                              <pre className="mt-1.5 text-[10px] text-muted-foreground bg-secondary/70 rounded p-1.5 whitespace-pre-wrap font-mono leading-snug">
                                 {entry.raw_text}
                               </pre>
                             </details>
@@ -956,7 +1025,7 @@ export default function ParsePembayaran() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="text-gray-600 hover:text-purple-400 h-6 px-1.5 gap-1 text-[11px]"
+                              className="text-muted-foreground/70 hover:text-primary h-6 px-1.5 gap-1 text-[11px]"
                               onClick={() => editing ? cancelEdit() : startEdit(entry)}
                               title="Edit tag member / note"
                             >
@@ -969,7 +1038,7 @@ export default function ParsePembayaran() {
                               className={`h-6 px-1.5 gap-1 text-[11px] ${
                                 imgSent
                                   ? "text-sky-500 hover:text-sky-300"
-                                  : "text-gray-600 hover:text-sky-400"
+                                  : "text-muted-foreground/70 hover:text-sky-600 dark:text-sky-400"
                               }`}
                               onClick={() => pickImage(entry.id)}
                               disabled={sendingImage === entry.id}
@@ -983,7 +1052,7 @@ export default function ParsePembayaran() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="text-emerald-600 hover:text-emerald-400 h-6 px-1.5 gap-1 text-[11px]"
+                              className="text-emerald-600 hover:text-emerald-600 dark:text-emerald-400 h-6 px-1.5 gap-1 text-[11px]"
                               onClick={() => handleApprove(entry)}
                               disabled={approving === entry.id}
                               title={isApproved ? "Kirim ulang pesan Approved" : "Kirim pesan Approved ke group"}
@@ -994,7 +1063,7 @@ export default function ParsePembayaran() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="text-gray-600 hover:text-red-400 h-6 px-1.5 gap-1 text-[11px]"
+                              className="text-muted-foreground/70 hover:text-rose-600 dark:text-rose-400 h-6 px-1.5 gap-1 text-[11px]"
                               onClick={() => handleDelete(entry)}
                               disabled={deleting === entry.id}
                             >
@@ -1003,97 +1072,139 @@ export default function ParsePembayaran() {
                             </Button>
                           </div>
                         </div>
-                      </div>
+                      </motion.div>
                     );
                   })}
                 </div>
               )}
             </div>
 
-            {/* ── Whitelist sidebar (desktop: kanan, mobile: bawah) ── */}
-            <div className="w-full lg:w-[27rem] lg:shrink-0 bg-[#0f1424] border border-white/5 rounded-xl overflow-hidden lg:sticky lg:top-0">
+            {/* ── Whitelist sidebar (desktop: kanan, mobile: tab Whitelist) ── */}
+            <div className={`w-full lg:w-[27rem] lg:shrink-0 card-elevated overflow-hidden lg:sticky lg:top-0 ${mobileView === "payment" ? "hidden lg:block" : "block"}`}>
               {/* Header */}
-              <div className="flex items-center justify-between px-4 py-3 border-b border-white/5 bg-green-500/5">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-green-400" />
-                  <span className="text-sm font-semibold text-white">Whitelist</span>
-                  <Badge className="text-xs bg-green-500/15 text-green-400 border border-green-500/20 px-1.5 py-0">
-                    {whitelist.length}
-                  </Badge>
+              <div className="flex items-center justify-between px-4 py-3.5 border-b border-border bg-emerald-500/8">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                  <span className="text-sm font-bold text-foreground">Whitelist</span>
+                  <span className="font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                    {wlSearch.trim() ? `${filteredWhitelist.length} / ${whitelist.length}` : whitelist.length}
+                  </span>
                 </div>
-                {wlLoading && <RefreshCw className="w-3 h-3 text-gray-500 animate-spin" />}
+                {wlLoading && <RefreshCw className="w-3.5 h-3.5 text-muted-foreground animate-spin" />}
               </div>
 
               {/* Add form */}
-              <div className="px-3 py-3 border-b border-white/5 flex flex-col gap-2">
-                <div className="flex gap-2">
+              <div className="p-3.5 border-b border-border space-y-2.5 bg-card">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <Input
                     value={wlPhone}
                     onChange={e => setWlPhone(e.target.value)}
                     onKeyDown={e => e.key === "Enter" && handleWlAdd()}
                     placeholder="No. HP (08xxx / 62xxx)"
-                    className="bg-black/30 border-white/10 text-white placeholder:text-gray-600 text-xs h-8 focus-visible:ring-green-500/50 flex-1"
+                    className="bg-secondary/60 border-border text-foreground placeholder:text-muted-foreground/75 text-xs h-10 lg:h-9 rounded-xl focus-visible:ring-primary"
                   />
                   <Input
                     value={wlLabel}
                     onChange={e => setWlLabel(e.target.value)}
                     onKeyDown={e => e.key === "Enter" && handleWlAdd()}
                     placeholder="Label (opsional)"
-                    className="bg-black/30 border-white/10 text-white placeholder:text-gray-600 text-xs h-8 focus-visible:ring-green-500/50 flex-1"
+                    className="bg-secondary/60 border-border text-foreground placeholder:text-muted-foreground/75 text-xs h-10 lg:h-9 rounded-xl focus-visible:ring-primary"
                   />
                 </div>
                 <div className="flex items-center gap-2">
-                  {/* Category toggle */}
-                  <div className="flex rounded-md overflow-hidden border border-white/10 flex-1">
-                    {(["500k+", "<500k"] as WlCategory[]).map(cat => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setWlCategory(cat)}
-                        className={`flex-1 text-xs py-1.5 font-medium transition-colors ${
-                          wlCategory === cat
-                            ? cat === "500k+"
-                              ? "bg-purple-600 text-white"
-                              : "bg-amber-600 text-white"
-                            : "bg-black/20 text-gray-500 hover:text-gray-300"
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
+                  {/* Category toggle — zero purple, crisp teal vs amber */}
+                  <div className="flex p-0.5 rounded-xl border border-border bg-secondary/70 flex-1">
+                    {(["500k+", "<500k"] as WlCategory[]).map(cat => {
+                      const active = wlCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setWlCategory(cat)}
+                          className={`flex-1 text-xs py-2 lg:py-1.5 rounded-lg font-semibold transition-all ${
+                            active
+                              ? cat === "500k+"
+                                ? "bg-primary text-primary-foreground shadow-sm"
+                                : "bg-amber-500 text-white shadow-sm"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
                   </div>
                   <Button
                     size="sm"
                     onClick={handleWlAdd}
                     disabled={wlAdding || !wlPhone.trim()}
-                    className="bg-green-600 hover:bg-green-700 text-white h-8 px-2.5 shrink-0 gap-1"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 lg:h-9 px-3.5 shrink-0 gap-1.5 rounded-xl font-semibold shadow-sm"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-4 h-4" />
                     {wlAdding ? "..." : "Tambah"}
                   </Button>
                 </div>
               </div>
 
+              {/* Search whitelist (nama / nomor HP) */}
+              {whitelist.length > 0 && (
+                <div className="px-3.5 py-2.5 border-b border-border bg-card">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+                    <Input
+                      value={wlSearch}
+                      onChange={e => setWlSearch(e.target.value)}
+                      placeholder="Cari nama atau nomor whitelist..."
+                      className="pl-8 pr-8 bg-secondary/60 border-border text-foreground placeholder:text-muted-foreground/75 text-xs h-9 rounded-xl focus-visible:ring-primary"
+                    />
+                    {wlSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setWlSearch("")}
+                        aria-label="Hapus pencarian"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Whitelist entries */}
               {whitelist.length === 0 ? (
-                <div className="px-4 py-6 text-center text-xs text-gray-600">
+                <div className="px-4 py-10 text-center text-xs text-muted-foreground">
                   Belum ada nomor whitelist.
                 </div>
+              ) : filteredWhitelist.length === 0 ? (
+                <div className="px-4 py-10 text-center space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    Tidak ditemukan hasil untuk <span className="font-semibold text-foreground">"{wlSearch.trim()}"</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setWlSearch("")}
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Reset pencarian
+                  </button>
+                </div>
               ) : (
-                /* 2 kolom kiri-kanan biar hemat tempat — 100+ nomor tidak
-                   perlu scroll panjang. Mobile tetap 1 kolom. */
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-white/5 max-h-80 lg:max-h-[calc(100vh-18rem)] overflow-y-auto">
-                  {whitelist.map(w => {
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 divide-y sm:divide-y-0 sm:gap-px sm:bg-border/60 max-h-[60vh] lg:max-h-[calc(100vh-22rem)] overflow-y-auto">
+                  {filteredWhitelist.map(w => {
                     const editing = wlEditId === w.id;
+                    const isHigh = (w.category || "500k+") === "500k+";
                     return (
                       <div
                         key={w.id}
-                        className={`px-2.5 py-2 flex items-start gap-1.5 group bg-[#0f1424] transition-colors ${
-                          editing ? "bg-white/[0.04]" : "hover:bg-white/[0.03]"
+                        className={`px-3.5 py-3 lg:px-3 lg:py-2.5 flex items-start gap-2 group bg-card transition-colors ${
+                          editing ? "bg-accent/50" : "hover:bg-secondary/50"
                         }`}
                       >
                         {editing ? (
-                          <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="flex-1 min-w-0 space-y-2">
                             <Input
                               value={wlEditLabel}
                               onChange={e => setWlEditLabel(e.target.value)}
@@ -1102,7 +1213,7 @@ export default function ParsePembayaran() {
                                 if (e.key === "Escape") cancelWlEdit();
                               }}
                               placeholder="Label (opsional)"
-                              className="bg-black/30 border-white/10 text-white placeholder:text-gray-600 text-[11px] h-7 focus-visible:ring-green-500/50"
+                              className="bg-secondary/60 border-border text-foreground placeholder:text-muted-foreground/75 text-xs h-9 lg:h-8 rounded-xl focus-visible:ring-primary"
                             />
                             <Input
                               value={wlEditPhone}
@@ -1112,43 +1223,45 @@ export default function ParsePembayaran() {
                                 if (e.key === "Escape") cancelWlEdit();
                               }}
                               placeholder="No. HP"
-                              className="bg-black/30 border-white/10 text-green-400 font-mono placeholder:text-gray-600 text-[11px] h-7 focus-visible:ring-green-500/50"
+                              className="bg-secondary/60 border-border text-emerald-700 dark:text-emerald-400 font-mono placeholder:text-muted-foreground/75 text-xs h-9 lg:h-8 rounded-xl focus-visible:ring-primary"
                             />
-                            {/* Category toggle di form edit */}
-                            <div className="flex rounded-md overflow-hidden border border-white/10">
-                              {(["500k+", "<500k"] as WlCategory[]).map(cat => (
-                                <button
-                                  key={cat}
-                                  type="button"
-                                  onClick={() => setWlEditCategory(cat)}
-                                  className={`flex-1 text-[10px] py-1 font-medium transition-colors ${
-                                    wlEditCategory === cat
-                                      ? cat === "500k+"
-                                        ? "bg-purple-600 text-white"
-                                        : "bg-amber-600 text-white"
-                                      : "bg-black/20 text-gray-500 hover:text-gray-300"
-                                  }`}
-                                >
-                                  {cat}
-                                </button>
-                              ))}
+                            <div className="flex p-0.5 rounded-xl border border-border bg-secondary/70">
+                              {(["500k+", "<500k"] as WlCategory[]).map(cat => {
+                                const active = wlEditCategory === cat;
+                                return (
+                                  <button
+                                    key={cat}
+                                    type="button"
+                                    onClick={() => setWlEditCategory(cat)}
+                                    className={`flex-1 text-[11px] py-1.5 rounded-lg font-semibold transition-all ${
+                                      active
+                                        ? cat === "500k+"
+                                          ? "bg-primary text-primary-foreground shadow-sm"
+                                          : "bg-amber-500 text-white shadow-sm"
+                                        : "text-muted-foreground hover:text-foreground"
+                                    }`}
+                                  >
+                                    {cat}
+                                  </button>
+                                );
+                              })}
                             </div>
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1.5">
                               <Button
                                 size="sm"
                                 onClick={handleWlSave}
                                 disabled={wlSaving || !wlEditPhone.trim()}
-                                className="bg-green-600 hover:bg-green-700 text-white h-6 px-2 gap-1 text-[10px] flex-1"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white h-8 lg:h-7 px-3 gap-1 text-xs rounded-lg flex-1"
                               >
-                                <Check className="w-3 h-3" />
+                                <Check className="w-3.5 h-3.5" />
                                 {wlSaving ? "..." : "Simpan"}
                               </Button>
                               <Button
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
                                 onClick={cancelWlEdit}
                                 disabled={wlSaving}
-                                className="text-gray-500 hover:text-white h-6 px-2 text-[10px]"
+                                className="border-border text-muted-foreground hover:text-foreground h-8 lg:h-7 px-3 text-xs rounded-lg"
                               >
                                 Batal
                               </Button>
@@ -1156,46 +1269,52 @@ export default function ParsePembayaran() {
                           </div>
                         ) : (
                           <>
-                            <Smartphone className="w-3 h-3 text-green-500 shrink-0 mt-0.5" />
+                            <div className="w-7 h-7 lg:w-6 lg:h-6 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                              <Smartphone className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
+                            </div>
                             <div className="flex-1 min-w-0">
                               {w.label && (
-                                <div className="text-[11px] font-semibold text-white/90 truncate leading-tight">
+                                <div className="text-xs font-semibold text-foreground truncate leading-snug">
                                   {w.label}
                                 </div>
                               )}
-                              <div className="text-[11px] font-mono text-green-400 leading-tight">
+                              <div className="text-xs lg:text-[11px] font-mono text-emerald-700 dark:text-emerald-400 leading-snug">
                                 {w.phone}
                               </div>
-                              <div className="flex items-center gap-1 mt-0.5">
-                                <span className={`text-[9px] px-1 py-0 rounded font-medium ${
-                                  (w.category || "500k+") === "500k+"
-                                    ? "bg-purple-500/20 text-purple-400"
-                                    : "bg-amber-500/20 text-amber-400"
-                                }`}>
+                              <div className="flex items-center gap-1.5 mt-1 text-[10px]">
+                                <span
+                                  className={`font-semibold ${
+                                    isHigh
+                                      ? "text-primary"
+                                      : "text-amber-600 dark:text-amber-400"
+                                  }`}
+                                >
                                   {w.category || "500k+"}
                                 </span>
-                                <span className="text-[9px] text-gray-600">{fmtDateShort(w.created_at)}</span>
+                                <span className="text-muted-foreground/50">&middot;</span>
+                                <span className="text-muted-foreground tabular-nums">{fmtDateShort(w.created_at)}</span>
                               </div>
                             </div>
-                            <div className="flex items-center shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                            {/* Always visible on mobile so thumb users can Edit/Delete immediately */}
+                            <div className="flex items-center gap-0.5 shrink-0 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
                               <Button
                                 variant="ghost"
-                                size="sm"
-                                className="text-gray-700 hover:text-blue-400 h-5 w-5 p-0"
+                                size="icon"
+                                className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 w-8 lg:h-6 lg:w-6 rounded-lg"
                                 onClick={() => startWlEdit(w)}
                                 title="Edit nomor / label / kategori"
                               >
-                                <Pencil className="w-3 h-3" />
+                                <Pencil className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
                               </Button>
                               <Button
                                 variant="ghost"
-                                size="sm"
-                                className="text-gray-700 hover:text-red-400 h-5 w-5 p-0"
+                                size="icon"
+                                className="text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 h-8 w-8 lg:h-6 lg:w-6 rounded-lg"
                                 onClick={() => handleWlDelete(w.id)}
                                 disabled={wlDeleting === w.id}
                                 title="Hapus"
                               >
-                                <Trash2 className="w-3 h-3" />
+                                <Trash2 className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
                               </Button>
                             </div>
                           </>
@@ -1207,25 +1326,26 @@ export default function ParsePembayaran() {
               )}
 
               {/* ── Note Whitelist toggles ── */}
-              <div className="border-t border-white/5 px-3 py-3">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Auto-Approved Note</span>
-                  {noteWlLoading && <RefreshCw className="w-3 h-3 text-gray-500 animate-spin" />}
+              <div className="border-t border-border p-3.5 bg-secondary/35">
+                <div className="flex items-center justify-between mb-2.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Auto-Approved Note</span>
+                  {noteWlLoading && <RefreshCw className="w-3 h-3 text-muted-foreground animate-spin" />}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-3 gap-2">
                   {NOTE_KEYWORDS.map(kw => (
                     <button
                       key={kw}
+                      type="button"
                       onClick={() => handleNoteToggle(kw)}
-                      className={`flex items-center justify-between px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
+                      className={`flex flex-col sm:flex-row items-center justify-between gap-1.5 px-2.5 py-2.5 rounded-xl border text-xs font-semibold transition-all ${
                         noteWl[kw]
-                          ? "bg-green-500/15 border-green-500/40 text-green-400"
-                          : "bg-white/[0.03] border-white/10 text-gray-500 hover:border-white/20 hover:text-gray-400"
+                          ? "bg-emerald-500/12 border-emerald-500/40 text-emerald-700 dark:text-emerald-400 shadow-sm"
+                          : "bg-card border-border text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      <span>{kw}</span>
-                      <span className={`w-7 h-4 rounded-full flex items-center transition-all ${noteWl[kw] ? "bg-green-500" : "bg-gray-700"}`}>
-                        <span className={`w-3 h-3 rounded-full bg-white shadow transition-all mx-0.5 ${noteWl[kw] ? "translate-x-3" : "translate-x-0"}`} />
+                      <span className="truncate">{kw}</span>
+                      <span className={`w-7 h-4 rounded-full flex items-center shrink-0 transition-colors ${noteWl[kw] ? "bg-emerald-500" : "bg-muted-foreground/30"}`}>
+                        <span className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform mx-0.5 ${noteWl[kw] ? "translate-x-3" : "translate-x-0"}`} />
                       </span>
                     </button>
                   ))}
@@ -1268,7 +1388,7 @@ export default function ParsePembayaran() {
           <AlertDialogFooter>
             <AlertDialogCancel>Batal</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-red-600 hover:bg-red-700 text-white"
+              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
               disabled={bulkDeleting || !!deleting}
               onClick={(e) => {
                 e.preventDefault();
@@ -1289,9 +1409,9 @@ function Row({ label, value, mono }: {
 }) {
   return (
     <div className="flex items-baseline justify-between gap-2 min-w-0">
-      <span className="text-gray-500 shrink-0">{label}</span>
-      <span className={`truncate text-white/90 text-right ${mono ? "font-mono" : ""}`}>
-        {value || <span className="text-gray-600">—</span>}
+      <span className="text-muted-foreground shrink-0">{label}</span>
+      <span className={`truncate text-foreground text-right ${mono ? "font-mono" : ""}`}>
+        {value || <span className="text-muted-foreground/60">—</span>}
       </span>
     </div>
   );

@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import AdminSidebar from "@/components/AdminSidebar";
+import ThemeToggle from "@/components/ThemeToggle";
+import FullscreenToggle from "@/components/FullscreenToggle";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   AlertDialog,
@@ -52,10 +54,10 @@ type SortField = "transaction_time" | "nominal" | "status_match";
 type SortDir = "asc" | "desc";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: any }> = {
-  matched:   { label: "Matched",   color: "text-green-400 bg-green-500/10 border-green-500/20",   icon: CheckCircle2 },
-  unmatched: { label: "Unmatched", color: "text-red-400 bg-red-500/10 border-red-500/20",         icon: XCircle },
-  review:    { label: "Review",    color: "text-orange-400 bg-orange-500/10 border-orange-500/20", icon: AlertTriangle },
-  null:      { label: "Baru",      color: "text-gray-400 bg-white/5 border-white/10",              icon: Clock },
+  matched:   { label: "Matched",   color: "text-emerald-600 dark:text-emerald-400 bg-green-500/10 border-green-500/20",   icon: CheckCircle2 },
+  unmatched: { label: "Unmatched", color: "text-rose-600 dark:text-rose-400 bg-red-500/10 border-red-500/20",         icon: XCircle },
+  review:    { label: "Review",    color: "text-amber-600 dark:text-amber-400 bg-orange-500/10 border-orange-500/20", icon: AlertTriangle },
+  null:      { label: "Baru",      color: "text-muted-foreground bg-secondary/70 border-border",              icon: Clock },
 };
 
 const MONTHS_ID = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
@@ -314,77 +316,76 @@ const Transactions = () => {
 
   // ── Render ───────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-[#0a0e1a] flex">
+    <div className="min-h-screen bg-background flex">
       <AdminSidebar variant="desktop" />
 
       <div className="flex-1 lg:ml-56 flex flex-col min-h-screen min-w-0 overflow-x-hidden">
 
-        {/* Mobile header */}
-        <header className="sticky top-0 z-20 bg-[#0a0e1a]/95 backdrop-blur border-b border-white/5 px-4 py-3 flex items-center gap-3 lg:hidden">
-          <Sheet>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="shrink-0 w-9 h-9 text-gray-400 hover:text-white">
-                <Menu className="w-5 h-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="p-0 w-56 bg-[#0f1424] border-white/5">
-              <SheetTitle className="sr-only">Menu Navigasi</SheetTitle>
-              <AdminSidebar variant="drawer" />
-            </SheetContent>
-          </Sheet>
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
-              <ListFilter className="w-4 h-4 text-purple-400" />
+        {/* Mobile header (unified style — menu is in bottom dock) */}
+        <header className="sticky top-0 z-20 bg-card/90 backdrop-blur-lg border-b border-border/80 px-4 h-14 flex items-center justify-between gap-3 lg:hidden">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-sm shadow-primary/20">
+              <ListFilter className="w-5 h-5" />
             </div>
-            <span className="text-sm font-semibold text-white truncate">Transaksi Masuk</span>
+            <div className="min-w-0">
+              <h1 className="text-[15px] font-bold text-foreground truncate leading-tight">Transaksi Masuk</h1>
+              <p className="text-[11px] text-muted-foreground truncate leading-tight mt-0.5">Data dari webhook notifikasi HP</p>
+            </div>
           </div>
-          <Button
-            variant="ghost" size="icon"
-            onClick={fetchTransactions} disabled={loading}
-            className="shrink-0 w-9 h-9 text-gray-400 hover:text-white"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-          </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={fetchTransactions}
+              disabled={loading}
+              aria-label="Refresh"
+              className="w-9 h-9 rounded-xl border-border bg-secondary/75 hover:bg-secondary text-foreground"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            </Button>
+            <FullscreenToggle />
+            <ThemeToggle />
+          </div>
         </header>
 
-        <main className="flex-1 p-3 md:p-6 w-full overflow-x-hidden">
+        <main className="flex-1 p-3.5 pb-24 md:p-6 md:pb-6 w-full min-w-0">
 
           {/* Desktop header */}
           <div className="hidden lg:flex items-center gap-3 mb-4">
-            <div className="w-9 h-9 rounded-xl bg-purple-500/10 flex items-center justify-center">
-              <ListFilter className="w-5 h-5 text-purple-400" />
+            <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
+              <ListFilter className="w-5 h-5 text-primary" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-white">Transaksi Masuk</h1>
-              <p className="text-xs text-gray-400">Data dari webhook notifikasi HP</p>
+              <h1 className="text-lg font-bold text-foreground">Transaksi Masuk</h1>
+              <p className="text-xs text-muted-foreground">Data dari webhook notifikasi HP</p>
             </div>
           </div>
 
           {/* 2-column layout: kiri = tabel harian, kanan = laporan bulanan */}
-          <div className="flex flex-col xl:flex-row gap-4 items-start overflow-hidden">
+          <div className="flex flex-col xl:flex-row gap-4 items-stretch xl:items-start w-full min-w-0">
 
             {/* ── KIRI: Tabel Harian ── */}
-            <div className="flex-1 min-w-0 space-y-3 order-last xl:order-first">
+            <div className="w-full flex-1 min-w-0 space-y-3 order-last xl:order-first">
 
               {/* Filter card */}
-              <Card className="bg-[#0f1424] border-white/5">
+              <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
                 <CardContent className="p-3 md:p-4 space-y-3">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-xs text-gray-400 block mb-1">Tanggal</label>
+                      <label className="text-xs text-muted-foreground block mb-1">Tanggal</label>
                       <Input
                         type="date"
                         value={date}
                         onChange={(e) => setDate(e.target.value)}
-                        className="h-9 text-xs bg-[#1a1f35] border-white/10 text-white [&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-70"
+                        className="h-9 text-xs bg-secondary border-border text-foreground dark:[&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-70"
                       />
                     </div>
                     <div>
-                      <label className="text-xs text-gray-400 block mb-1">Status</label>
+                      <label className="text-xs text-muted-foreground block mb-1">Status</label>
                       <select
                         value={filterStatus}
                         onChange={(e) => setFilterStatus(e.target.value)}
-                        className="h-9 w-full text-xs rounded-md bg-[#1a1f35] border border-white/10 text-white px-2 focus:outline-none"
+                        className="h-9 w-full text-xs rounded-md bg-secondary border border-border text-foreground px-2 focus:outline-none"
                       >
                         <option value="all">Semua</option>
                         <option value="matched">Matched</option>
@@ -395,26 +396,26 @@ const Transactions = () => {
                     </div>
                   </div>
                   <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" />
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/80" />
                     <Input
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Cari nominal, kode, jam..."
-                      className="h-9 pl-8 text-xs bg-[#1a1f35] border-white/10 text-white placeholder:text-gray-600"
+                      className="h-9 pl-8 text-xs bg-secondary border-border text-foreground placeholder:text-muted-foreground/70"
                     />
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-gray-400">
-                      Total: <span className="text-white font-semibold">{stats.total}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-secondary/70 border border-border text-muted-foreground">
+                      Total: <span className="text-foreground font-semibold">{stats.total}</span>
                     </span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-green-500/10 border border-green-500/20 text-green-400">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-green-500/10 border border-green-500/20 text-emerald-600 dark:text-emerald-400">
                       Matched: <span className="font-semibold">{stats.matched}</span>
                     </span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-red-500/10 border border-red-500/20 text-red-400">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-red-500/10 border border-red-500/20 text-rose-600 dark:text-rose-400">
                       Unmatched: <span className="font-semibold">{stats.unmatched}</span>
                     </span>
                     {stats.review > 0 && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-orange-500/10 border border-orange-500/20 text-orange-400">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-orange-500/10 border border-orange-500/20 text-amber-600 dark:text-amber-400">
                         Review: <span className="font-semibold">{stats.review}</span>
                       </span>
                     )}
@@ -423,16 +424,16 @@ const Transactions = () => {
               </Card>
 
               {/* Tabel */}
-              <Card className="bg-[#0f1424] border-white/5 overflow-hidden">
-                <div className="px-4 py-2.5 border-b border-white/5 flex items-center justify-between gap-2">
-                  <span className="text-xs text-gray-400">
-                    {loading ? "Memuat..." : <><span className="text-white font-semibold">{filtered.length}</span> transaksi</>}
+              <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-border flex items-center justify-between gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    {loading ? "Memuat..." : <><span className="text-foreground font-semibold">{filtered.length}</span> transaksi</>}
                   </span>
                   <div className="flex items-center gap-2">
                     <Button
                       variant="ghost" size="sm"
                       onClick={fetchTransactions} disabled={loading}
-                      className="hidden lg:flex h-7 gap-1.5 text-xs text-gray-400 hover:text-white"
+                      className="hidden lg:flex h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
                     >
                       <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
                       Refresh
@@ -442,45 +443,45 @@ const Transactions = () => {
                         <Button
                           variant="ghost" size="sm"
                           disabled={deleting || filtered.length === 0}
-                          className="h-7 gap-1.5 text-xs text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                          className="h-7 gap-1.5 text-xs text-rose-600 dark:text-rose-400 hover:text-red-300 hover:bg-red-500/10"
                         >
                           {deleting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
                           Hapus
                           <ChevronDown className="w-3 h-3" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="bg-[#1a1f35] border-white/10 text-white min-w-[210px]">
+                      <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground min-w-[210px]">
                         <DropdownMenuItem
-                          className="text-xs text-red-400 hover:text-red-300 focus:text-red-300 focus:bg-red-500/10 cursor-pointer"
+                          className="text-xs text-rose-600 dark:text-rose-400 hover:text-red-300 focus:text-red-300 focus:bg-red-500/10 cursor-pointer"
                           onClick={handleDeleteFiltered}
                         >
                           <Trash2 className="w-3.5 h-3.5 mr-2" />
                           Hapus yang Terlihat ({filtered.length})
                         </DropdownMenuItem>
-                        <DropdownMenuSeparator className="bg-white/10" />
+                        <DropdownMenuSeparator className="bg-border" />
                         <DropdownMenuItem
-                          className="text-xs text-green-400 hover:text-green-300 focus:text-green-300 focus:bg-green-500/10 cursor-pointer"
+                          className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-green-300 focus:text-green-300 focus:bg-green-500/10 cursor-pointer"
                           onClick={() => handleDeleteByStatus("matched")}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5 mr-2" />
                           Hapus Semua Matched
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          className="text-xs text-red-400 hover:text-red-300 focus:text-red-300 focus:bg-red-500/10 cursor-pointer"
+                          className="text-xs text-rose-600 dark:text-rose-400 hover:text-red-300 focus:text-red-300 focus:bg-red-500/10 cursor-pointer"
                           onClick={() => handleDeleteByStatus("unmatched")}
                         >
                           <XCircle className="w-3.5 h-3.5 mr-2" />
                           Hapus Semua Unmatched
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          className="text-xs text-orange-400 hover:text-orange-300 focus:text-orange-300 focus:bg-orange-500/10 cursor-pointer"
+                          className="text-xs text-amber-600 dark:text-amber-400 hover:text-orange-300 focus:text-orange-300 focus:bg-orange-500/10 cursor-pointer"
                           onClick={() => handleDeleteByStatus("review")}
                         >
                           <AlertTriangle className="w-3.5 h-3.5 mr-2" />
                           Hapus Semua Review
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          className="text-xs text-gray-400 hover:text-gray-300 focus:text-gray-300 focus:bg-white/5 cursor-pointer"
+                          className="text-xs text-muted-foreground hover:text-foreground/85 focus:text-foreground/85 focus:bg-secondary/70 cursor-pointer"
                           onClick={() => handleDeleteByStatus("null")}
                         >
                           <Clock className="w-3.5 h-3.5 mr-2" />
@@ -493,28 +494,28 @@ const Transactions = () => {
 
                 {loading ? (
                   <div className="flex items-center justify-center py-16">
-                    <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+                    <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
                   </div>
                 ) : filtered.length === 0 ? (
-                  <div className="text-center py-16 text-gray-500 text-sm">
+                  <div className="text-center py-16 text-muted-foreground/80 text-sm">
                     Tidak ada transaksi ditemukan
                   </div>
                 ) : (
                   <>
                     {/* Mobile card list */}
-                    <div className="lg:hidden divide-y divide-white/5">
+                    <div className="lg:hidden divide-y divide-border">
                       {filtered.map((tx) => {
                         const statusKey = tx.status_match ?? "null";
                         const cfg = STATUS_CONFIG[statusKey] || STATUS_CONFIG["null"];
                         const StatusIcon = cfg.icon;
                         return (
                           <div key={tx.id} className="px-4 py-3 flex items-center">
-                            <span className="text-white font-semibold text-sm w-24 shrink-0">{formatCurrency(tx.nominal)}</span>
-                            <span className="text-gray-500 font-mono text-xs w-10 shrink-0">
+                            <span className="text-foreground font-semibold text-sm w-24 shrink-0 tabular-nums">{formatCurrency(tx.nominal)}</span>
+                            <span className="text-muted-foreground/80 font-mono text-xs w-10 shrink-0">
                               {tx.transaction_time ? tx.transaction_time.slice(0, 5) : "—"}
                             </span>
                             {tx.kode_transaksi && (
-                              <span className="text-gray-500 font-mono text-xs flex-1 truncate px-2">{tx.kode_transaksi}</span>
+                              <span className="text-muted-foreground/80 font-mono text-xs flex-1 truncate px-2">{tx.kode_transaksi}</span>
                             )}
                             <span className={`inline-flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full border whitespace-nowrap ml-auto ${cfg.color}`}>
                               <StatusIcon className="w-3 h-3 shrink-0" />
@@ -523,7 +524,7 @@ const Transactions = () => {
                             <button
                               onClick={() => handleDeleteOne(tx)}
                               disabled={deleting}
-                              className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md text-gray-600 hover:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-40 ml-2"
+                              className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md text-muted-foreground/70 hover:text-rose-600 dark:text-rose-400 hover:bg-red-500/10 transition-colors disabled:opacity-40 ml-2"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -536,7 +537,7 @@ const Transactions = () => {
                     <div className="hidden lg:block overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
-                          <tr className="border-b border-white/5">
+                          <tr className="border-b border-border">
                             {([
                               { label: "Jam",            field: "transaction_time" as SortField },
                               { label: "Nominal",        field: "nominal" as SortField },
@@ -546,7 +547,7 @@ const Transactions = () => {
                             ] as { label: string; field: SortField | null }[]).map(({ label, field }, i) => (
                               <th
                                 key={i}
-                                className={`px-4 py-3 text-left text-xs font-medium text-gray-500 whitespace-nowrap ${field ? "cursor-pointer hover:text-gray-300 select-none" : ""}`}
+                                className={`px-4 py-3 text-left text-xs font-medium text-muted-foreground/80 whitespace-nowrap ${field ? "cursor-pointer hover:text-foreground/85 select-none" : ""}`}
                                 onClick={() => field && toggleSort(field)}
                               >
                                 <div className="flex items-center gap-1">
@@ -557,20 +558,20 @@ const Transactions = () => {
                             ))}
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/5">
+                        <tbody className="divide-y divide-border">
                           {filtered.map((tx) => {
                             const statusKey = tx.status_match ?? "null";
                             const cfg = STATUS_CONFIG[statusKey] || STATUS_CONFIG["null"];
                             const StatusIcon = cfg.icon;
                             return (
-                              <tr key={tx.id} className="hover:bg-white/[0.02] transition-colors group">
-                                <td className="px-4 py-3 text-gray-300 font-mono text-xs whitespace-nowrap">
+                              <tr key={tx.id} className="hover:bg-secondary/50 transition-colors group">
+                                <td className="px-4 py-3 text-foreground/85 font-mono text-xs whitespace-nowrap">
                                   {tx.transaction_time ? tx.transaction_time.slice(0, 5) : "—"}
                                 </td>
-                                <td className="px-4 py-3 text-white font-semibold whitespace-nowrap">
+                                <td className="px-4 py-3 text-foreground font-semibold whitespace-nowrap tabular-nums">
                                   {formatCurrency(tx.nominal)}
                                 </td>
-                                <td className="px-4 py-3 text-gray-400 text-xs font-mono max-w-[160px] truncate">
+                                <td className="px-4 py-3 text-muted-foreground text-xs font-mono max-w-[160px] truncate">
                                   {tx.kode_transaksi || "—"}
                                 </td>
                                 <td className="px-4 py-3">
@@ -583,7 +584,7 @@ const Transactions = () => {
                                   <button
                                     onClick={() => handleDeleteOne(tx)}
                                     disabled={deleting}
-                                    className="w-7 h-7 flex items-center justify-center rounded-md text-transparent group-hover:text-gray-600 hover:!text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-40"
+                                    className="w-7 h-7 flex items-center justify-center rounded-md text-muted-foreground/60 lg:text-muted-foreground/40 lg:group-hover:text-muted-foreground hover:!text-rose-600 dark:hover:!text-rose-400 hover:bg-rose-500/10 transition-colors disabled:opacity-40"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -601,18 +602,18 @@ const Transactions = () => {
 
             {/* ── KANAN: Laporan Harian ── */}
             <div className="w-full xl:w-72 shrink-0 min-w-0 space-y-3 order-first xl:order-last overflow-hidden">
-              <Card className="bg-[#0f1424] border-white/5 overflow-hidden">
-                <div className="px-4 py-3 border-b border-white/5 flex items-center justify-between">
+              <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none overflow-hidden">
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-blue-500/10 flex items-center justify-center">
-                      <BarChart2 className="w-4 h-4 text-blue-400" />
+                      <BarChart2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                     </div>
-                    <span className="text-sm font-semibold text-white">Laporan Harian</span>
+                    <span className="text-sm font-semibold text-foreground">Laporan Harian</span>
                   </div>
                   <button
                     onClick={fetchDailyStats}
                     disabled={dailyLoading}
-                    className="w-7 h-7 flex items-center justify-center rounded-md text-gray-500 hover:text-white hover:bg-white/5 transition-colors"
+                    className="w-7 h-7 flex items-center justify-center rounded-md text-muted-foreground/80 hover:text-foreground hover:bg-secondary/70 transition-colors"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${dailyLoading ? "animate-spin" : ""}`} />
                   </button>
@@ -620,19 +621,19 @@ const Transactions = () => {
                 <CardContent className="p-0">
                   {dailyLoading ? (
                     <div className="flex items-center justify-center py-10">
-                      <Loader2 className="w-5 h-5 animate-spin text-gray-400" />
+                      <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                     </div>
                   ) : dailyStats.length === 0 ? (
-                    <div className="text-center py-10 text-gray-500 text-xs">Belum ada data</div>
+                    <div className="text-center py-10 text-muted-foreground/80 text-xs">Belum ada data</div>
                   ) : (
-                    <div className="divide-y divide-white/5 max-h-[600px] overflow-y-auto">
+                    <div className="divide-y divide-border max-h-[600px] overflow-y-auto">
                       {dailyStats.map((s) => {
                         const matchPct = s.total > 0 ? Math.round((s.matched / s.total) * 100) : 0;
                         const isActive = date === s.date;
                         return (
                           <div
                             key={s.date}
-                            className={`px-4 py-3 space-y-2 ${isActive ? "bg-purple-500/5 border-l-2 border-purple-500/40" : ""}`}
+                            className={`px-4 py-3 space-y-2 ${isActive ? "bg-primary/6 border-l-2 border-primary/50" : ""}`}
                           >
                             {/* Tanggal + total */}
                             <div className="flex items-center justify-between">
@@ -641,15 +642,15 @@ const Transactions = () => {
                                 onClick={() => setDate(s.date)}
                                 title="Klik untuk lihat transaksi tanggal ini"
                               >
-                                <TrendingUp className="w-3.5 h-3.5 text-blue-400" />
-                                <span className={`text-xs font-semibold ${isActive ? "text-purple-300" : "text-white"}`}>
+                                <TrendingUp className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                                <span className={`text-xs font-semibold ${isActive ? "text-primary" : "text-foreground"}`}>
                                   {s.label}
                                 </span>
                               </button>
-                              <span className="text-xs text-gray-500">{s.total} tx</span>
+                              <span className="text-xs text-muted-foreground/80">{s.total} tx</span>
                             </div>
                             {/* Progress bar */}
-                            <div className="h-1 rounded-full bg-white/5 overflow-hidden">
+                            <div className="h-1 rounded-full bg-secondary/70 overflow-hidden">
                               <div
                                 className="h-full rounded-full bg-green-500 transition-all"
                                 style={{ width: `${matchPct}%` }}
@@ -657,12 +658,12 @@ const Transactions = () => {
                             </div>
                             {/* Matched / Unmatched */}
                             <div className="flex items-center gap-1.5 text-[10px]">
-                              <span className="flex items-center gap-1 text-green-400">
+                              <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                                 <CheckCircle2 className="w-2.5 h-2.5" />
                                 <span className="font-semibold">{s.matched}</span> matched
                               </span>
-                              <span className="text-gray-600">·</span>
-                              <span className="flex items-center gap-1 text-red-400">
+                              <span className="text-muted-foreground/70">·</span>
+                              <span className="flex items-center gap-1 text-rose-600 dark:text-rose-400">
                                 <XCircle className="w-2.5 h-2.5" />
                                 <span className="font-semibold">{s.unmatched}</span> unmatched
                               </span>
@@ -681,7 +682,7 @@ const Transactions = () => {
                                   () => deleteByDate(s.date, null)
                                 )}
                                 disabled={deleting || s.total === 0}
-                                className="flex-1 flex items-center justify-center gap-1 h-6 rounded text-[10px] text-red-400 border border-red-500/20 bg-red-500/5 hover:bg-red-500/15 transition-colors disabled:opacity-40"
+                                className="flex-1 flex items-center justify-center gap-1 h-6 rounded text-[10px] text-rose-600 dark:text-rose-400 border border-red-500/20 bg-red-500/5 hover:bg-red-500/15 transition-colors disabled:opacity-40"
                               >
                                 <Trash2 className="w-2.5 h-2.5" />
                                 Hapus Hari Ini
@@ -693,7 +694,7 @@ const Transactions = () => {
                                   () => deleteByDate(s.date, "matched")
                                 )}
                                 disabled={deleting || s.matched === 0}
-                                className="flex-1 flex items-center justify-center gap-1 h-6 rounded text-[10px] text-orange-400 border border-orange-500/20 bg-orange-500/5 hover:bg-orange-500/15 transition-colors disabled:opacity-40"
+                                className="flex-1 flex items-center justify-center gap-1 h-6 rounded text-[10px] text-amber-600 dark:text-amber-400 border border-orange-500/20 bg-orange-500/5 hover:bg-orange-500/15 transition-colors disabled:opacity-40"
                               >
                                 <Trash2 className="w-2.5 h-2.5" />
                                 Hapus Matched
@@ -714,15 +715,15 @@ const Transactions = () => {
 
       {/* Confirm Dialog */}
       <AlertDialog open={confirmDialog.open} onOpenChange={(open) => setConfirmDialog(prev => ({ ...prev, open }))}>
-        <AlertDialogContent className="bg-[#0f1424] border-white/10 text-white">
+        <AlertDialogContent className="bg-card border-border/80 text-foreground rounded-2xl">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-white">{confirmDialog.title}</AlertDialogTitle>
-            <AlertDialogDescription className="text-gray-400">
+            <AlertDialogTitle className="text-foreground">{confirmDialog.title}</AlertDialogTitle>
+            <AlertDialogDescription className="text-muted-foreground">
               {confirmDialog.description}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white">
+            <AlertDialogCancel className="bg-secondary/70 border-border text-foreground/85 hover:bg-secondary hover:text-foreground">
               Batal
             </AlertDialogCancel>
             <AlertDialogAction
