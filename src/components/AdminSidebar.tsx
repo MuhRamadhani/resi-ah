@@ -16,6 +16,7 @@ import {
   Wifi,
   Bell,
   CheckCircle2,
+  ArrowLeftRight,
 } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 import ThemeCustomizer from "./ThemeCustomizer";
@@ -48,6 +49,7 @@ const primaryNav: NavItem[] = [
 
 const autoMatchSubNav: NavItem[] = [
   { label: "Auto Matching", path: "/admin/auto-matching", icon: ScanLine, tone: "primary" },
+  { label: "Cocokkan Pending", path: "/admin/cocokkan-pending", icon: ArrowLeftRight, tone: "primary" },
   { label: "Unggah Transaksi", path: "/admin/upload-video", icon: FileUp, tone: "primary" },
   { label: "Transaksi Masuk", path: "/admin/transactions", icon: List, tone: "primary" },
 ];

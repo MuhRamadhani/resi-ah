@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Menu } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { LogOut, CheckCircle, XCircle, FileText, Filter, Search, X, Trash2, Loader2, RotateCcw, ArrowUpDown, RefreshCw, Pencil, Check, Users, ChevronDown, Copy, ExternalLink, Download, Clock } from "lucide-react";
+import { LogOut, CheckCircle, XCircle, FileText, Filter, Search, X, Trash2, Loader2, RotateCcw, ArrowUpDown, RefreshCw, Pencil, Check, Users, ChevronDown, Copy, ExternalLink, Download, Clock, ArrowLeftRight } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -1403,7 +1403,18 @@ const AdminDashboard = () => {
                     <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
                     <span className="hidden sm:inline ml-1.5">Refresh</span>
                   </Button>
-                  {/* OCR Semua — dropdown */}
+                  {/* Cocokkan Pending dengan Transaksi Masuk */}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 px-3 text-xs border-primary/35 text-primary hover:bg-primary/10 transition-colors gap-1.5 rounded-xl font-medium"
+                    onClick={() => navigate(`/admin/cocokkan-pending${dateFilter ? `?date=${dateFilter}` : ""}`)}
+                    title="Buka halaman pencocokan resi Pending dengan Transaksi Masuk"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Cocokkan</span>
+                  </Button>
+                  {/* OCR Semua dropdown */}
                   <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button

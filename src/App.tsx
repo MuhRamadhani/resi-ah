@@ -12,6 +12,7 @@ import MonthlyReport from "./pages/MonthlyReport";
 import StorageManager from "./pages/StorageManager";
 import TransaksiUpload from "./pages/TransaksiUpload";
 import AutoMatching from "./pages/AutoMatching";
+import CocokkanPending from "./pages/CocokkanPending";
 import Transactions from "./pages/Transactions";
 import BlockedList from "./pages/BlockedList";
 import WAConnection from "./pages/WAConnection";
@@ -43,6 +44,7 @@ const App = () => (
               <Route path="/admin/storage" element={<StorageManager />} />
               <Route path="/admin/upload-video" element={<TransaksiUpload />} />
               <Route path="/admin/auto-matching" element={<AutoMatching />} />
+              <Route path="/admin/cocokkan-pending" element={<CocokkanPending />} />
               <Route path="/admin/transactions" element={<Transactions />} />
               <Route path="/admin/blocked-list" element={<BlockedList />} />
               <Route path="/admin/wa-connection" element={<WAConnection />} />
