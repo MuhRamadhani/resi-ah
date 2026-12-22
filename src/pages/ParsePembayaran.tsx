@@ -109,7 +109,7 @@ export default function ParsePembayaran() {
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
   const [copiedGroup, setCopiedGroup] = useState<string | null>(null);
   const [copiedRaw, setCopiedRaw] = useState<string | null>(null);
-  const [expandedRaw, setExpandedRaw] = useState<Set<string>>(new Set());
+  const [rawModalEntry, setRawModalEntry] = useState<PaymentEntry | null>(null);
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -501,14 +501,14 @@ export default function ParsePembayaran() {
     setEditSaving(false);
   };
 
-  const toggleRawText = (entryId: string) => {
-    setExpandedRaw((prev) => {
-      const next = new Set(prev);
-      if (next.has(entryId)) next.delete(entryId);
-      else next.add(entryId);
-      return next;
-    });
-  };
+  useEffect(() => {
+    if (!rawModalEntry) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setRawModalEntry(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [rawModalEntry]);
 
   const handleCopyRaw = async (entryId: string, rawText: string) => {
     try {
@@ -769,12 +769,12 @@ export default function ParsePembayaran() {
               )}
 
               {!loading && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-stretch">
                   {filtered.map(entry => {
                     const hasPhone = !!entry.tag_phone;
                     const tagDisplay = displayTagMember(entry);
                     const isApproved = !!entry.approved_at;
-                    const rawOpen = expandedRaw.has(entry.id);
+                    const rawOpen = rawModalEntry?.id === entry.id;
                     const editing = editId === entry.id;
                     const isChecked = selected.has(entry.id);
                     const expanded = mobileExpanded === entry.id;
@@ -803,7 +803,7 @@ export default function ParsePembayaran() {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.24, ease: MOTION_EASE }}
                         whileHover={{ y: -2, transition: { duration: 0.16, ease: MOTION_EASE } }}
-                        className={`bg-card border rounded-xl flex flex-col shadow-sm hover:shadow-md transition-colors ${
+                        className={`bg-card border rounded-xl h-full flex flex-col shadow-sm hover:shadow-md transition-colors ${
                           isChecked ? "border-primary/60 ring-1 ring-primary/20"
                             : isApproved ? "border-emerald-500/25 hover:border-emerald-500/45"
                             : hasPhone ? "border-emerald-500/20 hover:border-primary/35" : "border-border hover:border-primary/30"
@@ -943,21 +943,20 @@ export default function ParsePembayaran() {
                           <Row label="Tanggal" value={fmtDate(entry.created_at)} />
                         </div>
 
-                        {/* Footer: tombol aksi rapi + panel Teks asli beranimasi full-width */}
-                        <div className={`border-t border-border/60 ${
-                          expanded || editing || rawOpen ? "block" : "hidden sm:block"
+                        {/* Footer: selalu sejajar di bagian bawah kartu */}
+                        <div className={`mt-auto border-t border-border/60 ${
+                          expanded || editing ? "block" : "hidden sm:block"
                         }`}>
                           <div className="px-2 py-1.5 flex items-center justify-between gap-1">
                             {entry.raw_text ? (
                               <button
                                 type="button"
-                                onClick={() => toggleRawText(entry.id)}
+                                onClick={() => setRawModalEntry(entry)}
                                 className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md text-[10px] font-semibold transition-colors select-none ${
                                   rawOpen
-                                    ? "bg-primary/12 text-primary"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-secondary/80"
+                                    ? "bg-primary/15 text-primary"
+                                    : "text-muted-foreground hover:text-primary hover:bg-primary/10"
                                 }`}
-                                aria-expanded={rawOpen}
                               >
                                 <motion.span
                                   animate={{ rotate: rawOpen ? 90 : 0 }}
@@ -1004,49 +1003,6 @@ export default function ParsePembayaran() {
                               </Button>
                             </div>
                           </div>
-
-                          <AnimatePresence initial={false}>
-                            {entry.raw_text && rawOpen && (
-                              <motion.div
-                                key="raw-panel"
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: "auto" }}
-                                exit={{ opacity: 0, height: 0 }}
-                                transition={{ duration: 0.24, ease: MOTION_EASE }}
-                                className="overflow-hidden"
-                              >
-                                <div className="px-2 pb-2 pt-0.5">
-                                  <div className="rounded-xl border border-border bg-secondary/80 overflow-hidden">
-                                    <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-border/70 bg-elevated/80">
-                                      <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                                        Pesan WhatsApp Asli
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleCopyRaw(entry.id, entry.raw_text!)}
-                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline"
-                                      >
-                                        {copiedRaw === entry.id ? (
-                                          <>
-                                            <Check className="w-3 h-3" />
-                                            Tersalin
-                                          </>
-                                        ) : (
-                                          <>
-                                            <Copy className="w-3 h-3" />
-                                            Salin
-                                          </>
-                                        )}
-                                      </button>
-                                    </div>
-                                    <pre className="p-2.5 text-[11px] text-foreground whitespace-pre-wrap break-words font-mono leading-relaxed max-h-56 overflow-y-auto">
-                                      {entry.raw_text}
-                                    </pre>
-                                  </div>
-                                </div>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
                         </div>
                       </motion.div>
                     );
@@ -1332,6 +1288,118 @@ export default function ParsePembayaran() {
           </div>
         </div>
       </div>
+
+      {/* Modal Teks Asli beranimasi — tidak menggeser atau meninggikan kartu lain */}
+      <AnimatePresence>
+        {rawModalEntry && rawModalEntry.raw_text && (
+          <motion.div
+            key="raw-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-foreground/35 dark:bg-black/65 backdrop-blur-[3px]"
+            onClick={() => setRawModalEntry(null)}
+          >
+            <motion.div
+              key="raw-modal-card"
+              initial={{ opacity: 0, scale: 0.94, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 16 }}
+              transition={{ type: "spring", stiffness: 380, damping: 30 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden"
+            >
+              <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-border bg-accent/55">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-bold text-foreground truncate">
+                      {groupName(rawModalEntry)}
+                    </span>
+                    {rawModalEntry.bank && (
+                      <Badge className="text-[10px] bg-primary/12 text-primary border border-primary/25 px-1.5 py-0 font-semibold">
+                        {rawModalEntry.bank}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground truncate mt-0.5">
+                    {rawModalEntry.nama || "Tanpa nama"}
+                    {toNum(rawModalEntry.total_get) > 0 && (
+                      <> · <span className="font-mono font-semibold text-primary">Rp {fmt(toNum(rawModalEntry.total_get))}</span></>
+                    )}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setRawModalEntry(null)}
+                  className="w-8 h-8 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary shrink-0"
+                  aria-label="Tutup"
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+
+              <div className="p-4 space-y-3">
+                <div className="rounded-xl border border-border bg-secondary/75 overflow-hidden">
+                  <div className="flex items-center justify-between px-3 py-2 border-b border-border/70 bg-elevated/90">
+                    <span className="text-[11px] font-semibold text-muted-foreground">
+                      Pesan WhatsApp Asli
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyRaw(rawModalEntry.id, rawModalEntry.raw_text!)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                    >
+                      {copiedRaw === rawModalEntry.id ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          Tersalin
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          Salin
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <pre className="p-3 text-xs text-foreground whitespace-pre-wrap break-words font-mono leading-relaxed max-h-[55vh] overflow-y-auto">
+                    {rawModalEntry.raw_text}
+                  </pre>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    {fmtDate(rawModalEntry.created_at)}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => handleCopyRaw(rawModalEntry.id, rawModalEntry.raw_text!)}
+                      className="h-8 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 text-xs font-semibold"
+                    >
+                      {copiedRaw === rawModalEntry.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedRaw === rawModalEntry.id ? "Tersalin" : "Salin Teks"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setRawModalEntry(null)}
+                      className="h-8 rounded-xl border-border text-xs"
+                    >
+                      Tutup
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Konfirmasi hapus — satuan & bulk pakai dialog yang sama */}
       <AlertDialog open={!!confirmDel} onOpenChange={(o) => !o && setConfirmDel(null)}>
