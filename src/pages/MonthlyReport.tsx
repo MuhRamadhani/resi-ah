@@ -334,7 +334,7 @@ const MonthlyReport = () => {
                                 size="sm"
                                 variant="ghost"
                                 disabled={deletingDate === r.date}
-                                className="h-7 px-2 text-rose-600 dark:text-rose-400 hover:text-red-300 hover:bg-red-500/10"
+                                className="h-7 px-2 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/12"
                               >
                                 {deletingDate === r.date ? (
                                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

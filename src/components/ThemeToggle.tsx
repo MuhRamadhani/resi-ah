@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Moon, Sun } from "lucide-react";
+import { applyThemeAccent, getSavedThemeAccent } from "@/lib/themeAccent";
 
 const ThemeToggle = () => {
   const [dark, setDark] = useState(() => {
@@ -13,6 +14,7 @@ const ThemeToggle = () => {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     localStorage.setItem("theme-v2", dark ? "dark" : "light");
+    applyThemeAccent(getSavedThemeAccent(), dark);
   }, [dark]);
 
   return (
@@ -44,7 +46,7 @@ const ThemeToggle = () => {
             animate={{ opacity: 1, rotate: 0, scale: 1 }}
             exit={{ opacity: 0, rotate: -60, scale: 0.6 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="flex items-center justify-center text-teal-700"
+            className="flex items-center justify-center text-primary"
           >
             <Moon className="w-4 h-4" />
           </motion.span>

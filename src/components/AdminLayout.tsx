@@ -8,8 +8,11 @@ import {
   BarChart3,
   List,
   Menu,
+  Loader2,
+  ShieldCheck,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { supabase } from "@/integrations/supabase/client";
 import AdminSidebar from "./AdminSidebar";
 import { MOTION_EASE, MOTION_SPRING } from "./MotionPrimitives";
 
@@ -26,6 +29,7 @@ const mobileTabs = [
 
 /**
  * Persistent layout wrapper for all authenticated admin routes.
+ * - Verifies Supabase session + admin role centrally across every admin page.
  * - Desktop: fixed persistent sidebar with gliding layoutId tab indicator.
  * - Mobile: thumb-friendly fixed bottom tab bar + slide-in menu drawer.
  */
@@ -33,6 +37,7 @@ const AdminLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [authStatus, setAuthStatus] = useState<"checking" | "authorized">("checking");
 
   const { scrollYProgress, scrollY } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
@@ -41,6 +46,49 @@ const AdminLayout = () => {
     restDelta: 0.001,
   });
   const [showTop, setShowTop] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    const verifyAdmin = async (userId: string | null) => {
+      if (!userId) {
+        if (active) navigate("/admin/login", { replace: true });
+        return;
+      }
+      const { data: roleData, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("role", "admin")
+        .maybeSingle();
+
+      if (!active) return;
+      if (error || !roleData) {
+        await supabase.auth.signOut();
+        navigate("/admin/login", { replace: true });
+        return;
+      }
+      setAuthStatus("authorized");
+    };
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      verifyAdmin(session?.user?.id ?? null);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session) {
+        if (active) {
+          setAuthStatus("checking");
+          navigate("/admin/login", { replace: true });
+        }
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [navigate]);
 
   useEffect(() => {
     const unsub = scrollY.on("change", (latest) => {
@@ -60,13 +108,27 @@ const AdminLayout = () => {
 
   const isMenuRoute = !mobileTabs.some((tab) => tab.path === location.pathname);
 
+  if (authStatus !== "authorized") {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center gap-3 px-4">
+        <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary flex items-center justify-center shadow-sm">
+          <ShieldCheck className="w-6 h-6" />
+        </div>
+        <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+          <span>Memverifikasi akses admin...</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <AdminShellContext.Provider value={true}>
       <div className="relative min-h-screen bg-background text-foreground">
         {/* Global scroll progress hairline */}
         <motion.div
           style={{ scaleX }}
-          className="fixed top-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-teal-500 via-primary to-emerald-400 origin-left z-50 pointer-events-none"
+          className="fixed top-0 left-0 right-0 h-[3px] bg-primary origin-left z-50 pointer-events-none"
           aria-hidden="true"
         />
 

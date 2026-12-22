@@ -18,6 +18,7 @@ import { LogOut, CheckCircle, XCircle, FileText, Filter, Search, X, Trash2, Load
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import ThemeToggle from "@/components/ThemeToggle";
+import ThemeCustomizer from "@/components/ThemeCustomizer";
 import FullscreenToggle from "@/components/FullscreenToggle";
 import AdminSidebar from "@/components/AdminSidebar";
 import LaporanMatchDialog from "@/components/LaporanMatchDialog";
@@ -1166,6 +1167,7 @@ const AdminDashboard = () => {
                   {new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
                 </span>
               </div>
+              <ThemeCustomizer />
               <FullscreenToggle />
               <div className="lg:hidden">
                 <ThemeToggle />
@@ -1625,7 +1627,7 @@ const AdminDashboard = () => {
                 variant="outline"
                 size="sm"
                 onClick={() => setHideDuplicates(prev => !prev)}
-                className={`h-8 text-xs transition-colors ${hideDuplicates ? "bg-yellow-500/20 border-yellow-500/40 text-yellow-300 hover:bg-yellow-500/30" : "border-border text-muted-foreground hover:bg-secondary"}`}
+                className={`h-8 text-xs font-medium transition-colors ${hideDuplicates ? "bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/25" : "border-border text-muted-foreground hover:bg-secondary"}`}
                 title={hideDuplicates ? "Tampilkan semua termasuk duplikat" : "Sembunyikan duplikat"}
               >
                 {hideDuplicates ? "Unik saja" : "Semua"}

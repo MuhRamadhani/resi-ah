@@ -600,11 +600,11 @@ const NotificationSettings = () => {
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <span>Mengirim ulang notifikasi…</span>
-                        <span className="font-medium text-amber-600 dark:text-amber-400">{retryProgress}%</span>
+                        <span className="font-medium text-primary">{retryProgress}%</span>
                       </div>
                       <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-yellow-500 transition-all duration-300 ease-out"
+                          className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
                           style={{ width: `${retryProgress}%` }}
                         />
                       </div>
@@ -613,9 +613,9 @@ const NotificationSettings = () => {
 
                   {/* Result */}
                   {retryDone && !retrying && (
-                    <div className={`rounded-lg border px-3 py-2 text-xs ${retryDone.failed === 0 ? "bg-green-500/10 border-green-500/20 text-green-300" : "bg-yellow-500/10 border-yellow-500/20 text-yellow-300"}`}>
-                      ✅ Terkirim: <strong>{retryDone.sent}</strong>
-                      {retryDone.failed > 0 && <> · ❌ Gagal: <strong>{retryDone.failed}</strong></>}
+                    <div className={`rounded-lg border px-3 py-2 text-xs font-medium ${retryDone.failed === 0 ? "bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/12 border-amber-500/30 text-amber-800 dark:text-amber-300"}`}>
+                      Terkirim: <strong>{retryDone.sent}</strong>
+                      {retryDone.failed > 0 && <> · Gagal: <strong>{retryDone.failed}</strong></>}
                     </div>
                   )}
 
@@ -623,7 +623,7 @@ const NotificationSettings = () => {
                   <Button
                     onClick={handleRetryAll}
                     disabled={retrying || stuckLoading || stuckReceipts.length === 0}
-                    className="w-full h-10 bg-yellow-600 hover:bg-yellow-700 text-white gap-2 text-sm"
+                    className="w-full h-10 bg-primary hover:bg-primary/90 text-primary-foreground gap-2 text-sm font-semibold"
                   >
                     {retrying
                       ? <><Loader2 className="w-4 h-4 animate-spin" /> Mengirim… {retryProgress}%</>

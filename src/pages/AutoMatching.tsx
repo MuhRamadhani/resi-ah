@@ -235,7 +235,7 @@ const AutoMatching = () => {
 
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
-                    <Button disabled={preview.summary.auto_approve === 0 || applying} className="w-full sm:w-auto h-10 bg-green-600 hover:bg-green-700 text-white text-sm">
+                    <Button disabled={preview.summary.auto_approve === 0 || applying} className="w-full sm:w-auto h-10 bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-semibold">
                       {applying ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle className="w-4 h-4 mr-2" />}
                       Terapkan (Auto Approve {preview.summary.auto_approve})
                     </Button>
@@ -249,7 +249,7 @@ const AutoMatching = () => {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>Batal</AlertDialogCancel>
-                      <AlertDialogAction onClick={runApply} className="bg-emerald-600 text-white hover:bg-emerald-700">Terapkan</AlertDialogAction>
+                      <AlertDialogAction onClick={runApply} className="bg-primary text-primary-foreground hover:bg-primary/90">Terapkan</AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
@@ -259,11 +259,11 @@ const AutoMatching = () => {
                   <div className="w-full mt-3 space-y-1.5">
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
                       <span>Menerapkan auto-approve…</span>
-                      <span className="font-medium text-emerald-600 dark:text-emerald-400">{applyProgress}%</span>
+                      <span className="font-medium text-primary">{applyProgress}%</span>
                     </div>
                     <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-green-500 transition-all duration-300 ease-out"
+                        className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
                         style={{ width: `${applyProgress}%` }}
                       />
                     </div>

@@ -261,7 +261,7 @@ const CreateGroup = () => {
           <Button
             onClick={handleSubmit}
             disabled={submitting || groupNames.length === 0 || participants.length === 0}
-            className="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white h-10 text-sm font-semibold shadow-lg shadow-blue-500/20"
+            className="w-full bg-primary hover:bg-primary/90 text-primary-foreground h-10 text-sm font-semibold shadow-sm"
           >
             {submitting && progress ? (
               <>
@@ -281,13 +281,13 @@ const CreateGroup = () => {
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs text-muted-foreground">
                 <span>Progress</span>
-                <span className="font-semibold text-sky-600 dark:text-sky-400">
+                <span className="font-semibold text-primary">
                   {Math.round((progress.done / progress.total) * 100)}%
                 </span>
               </div>
-              <div className="w-full h-2 bg-secondary/70 rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-secondary rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-blue-500 to-blue-400 rounded-full transition-all duration-300"
+                  className="h-full bg-primary rounded-full transition-all duration-300"
                   style={{ width: `${(progress.done / progress.total) * 100}%` }}
                 />
               </div>

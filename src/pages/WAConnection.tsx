@@ -397,7 +397,7 @@ const WAConnection = () => {
                 </Button>
                 <Button
                   size="sm"
-                  className="flex-1 h-9 text-xs bg-green-600 hover:bg-green-700 text-white gap-1.5"
+                  className="flex-1 h-9 text-xs bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 font-semibold"
                   onClick={handleConnect} disabled={loadingConnect || state === "open"}
                 >
                   {loadingConnect ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <QrCode className="w-3.5 h-3.5" />}

@@ -18,6 +18,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
+import ThemeCustomizer from "./ThemeCustomizer";
 import FullscreenToggle from "./FullscreenToggle";
 import { useInsideAdminLayout } from "./AdminLayout";
 import { MOTION_EASE, MOTION_SPRING } from "./MotionPrimitives";
@@ -54,7 +55,7 @@ const autoMatchSubNav: NavItem[] = [
 const systemNav: NavItem[] = [
   { label: "Storage", path: "/admin/storage", icon: HardDrive, tone: "primary" },
   { label: "Daftar Blokir", path: "/admin/blocked-list", icon: ShieldX, tone: "destructive" },
-  { label: "WA Connection", path: "/admin/wa-connection", icon: Wifi, tone: "success" },
+  { label: "WA Connection", path: "/admin/wa-connection", icon: Wifi, tone: "primary" },
   { label: "Notifikasi WA", path: "/admin/notification-settings", icon: Bell, tone: "primary" },
 ];
 
@@ -246,7 +247,8 @@ const AdminSidebar = ({ variant = "desktop", onNavigate, persistent = false }: A
           </div>
           <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/70">
             <span className="text-[11px] text-muted-foreground font-medium pl-0.5">Tampilan</span>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
+              <ThemeCustomizer />
               <FullscreenToggle />
               <ThemeToggle />
             </div>

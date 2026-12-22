@@ -1,73 +1,49 @@
-# Welcome to your Lovable project
+# Resi AH
 
-## Project info
+Dashboard internal operasional **Resi AH** untuk memvalidasi resi pembayaran, mengelola data payment dari WhatsApp, mengatur whitelist, mencocokkan transaksi otomatis, dan mengekspor laporan PDF.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Fitur Utama
 
-## How can I edit this code?
+- **Dashboard Validasi**: Pantau status resi (Pending, Approved, Rejected), indikator hasil OCR (`OCR`, `OCR AI`, `Gagal OCR`, `Belum OCR`), filter duplikat lintas grup, serta **Export PDF** (`Export Pending` / `Export Approved`) otomatis tanpa duplikat.
+- **Payment & Whitelist WA**: Parsing otomatis pesan payment dari WhatsApp, sortir nominal/status, edit inline tag member & note, lihat teks asli dengan animasi, serta pencarian & manajemen Whitelist (`500k+` / `<500k`) dan toggle Auto-Approved Note.
+- **Auto Match & Transaksi**: Unggah bukti mutasi/transaksi, pencocokan otomatis (OCR), dan ringkasan riwayat transaksi harian.
+- **Laporan Bulanan & Grup**: Rekap performa bulanan, pembuatan grup WhatsApp massal, manajemen penyimpanan, daftar blokir, koneksi WA, dan pengaturan notifikasi.
+- **Tampilan Nyaman & Responsif**: Dukungan Light/Dark Mode, **Custom Tema Warna** (preset & color picker), mode layar penuh (Fullscreen), serta navigasi bawah khusus untuk perangkat mobile.
 
-There are several ways of editing your application.
+## Teknologi
 
-**Use Lovable**
+- React 18 + Vite + TypeScript
+- Tailwind CSS + Framer Motion
+- Supabase (Auth, PostgreSQL, Realtime, Edge Functions)
+- jsPDF & jsPDF-AutoTable untuk export PDF
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+## Konfigurasi Lingkungan
 
-Changes made via Lovable will be committed automatically to this repo.
+Salin file `.env.example` menjadi `.env` lalu isi kredensial proyek Anda:
 
-**Use your preferred IDE**
+```env
+VITE_SUPABASE_URL=https://<project-ref>.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=<anon-publishable-key>
+```
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+> Jangan pernah menyimpan `service_role` key atau kredensial rahasia di sisi client atau di repositori publik.
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+## Menjalankan Secara Lokal
 
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
+```bash
+npm install
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+Untuk membangun versi produksi:
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+```bash
+npm run build
+npm run preview
+```
 
-**Use GitHub Codespaces**
+## Keamanan
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
-
-## What technologies are used for this project?
-
-This project is built with:
-
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
-
-## How can I deploy this project?
-
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+- Seluruh halaman admin dilindungi oleh pemeriksaan sesi login dan verifikasi peran admin (`user_roles`).
+- Tidak ada secret key yang disimpan di kode frontend; seluruh akses hak tinggi dilakukan melalui backend/Edge Functions.
+- Untuk lingkungan produksi, pastikan kebijakan Row Level Security (RLS) aktif pada seluruh tabel database dan konfigurasi domain CORS pada Edge Functions dibatasi sesuai domain aplikasi Anda.

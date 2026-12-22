@@ -443,7 +443,7 @@ const Transactions = () => {
                         <Button
                           variant="ghost" size="sm"
                           disabled={deleting || filtered.length === 0}
-                          className="h-7 gap-1.5 text-xs text-rose-600 dark:text-rose-400 hover:text-red-300 hover:bg-red-500/10"
+                          className="h-7 gap-1.5 text-xs text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/12"
                         >
                           {deleting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
                           Hapus
@@ -452,7 +452,7 @@ const Transactions = () => {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="bg-popover border-border text-popover-foreground min-w-[210px]">
                         <DropdownMenuItem
-                          className="text-xs text-rose-600 dark:text-rose-400 hover:text-red-300 focus:text-red-300 focus:bg-red-500/10 cursor-pointer"
+                          className="text-xs text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 focus:text-rose-700 dark:focus:text-rose-300 focus:bg-rose-500/12 cursor-pointer"
                           onClick={handleDeleteFiltered}
                         >
                           <Trash2 className="w-3.5 h-3.5 mr-2" />
@@ -460,21 +460,21 @@ const Transactions = () => {
                         </DropdownMenuItem>
                         <DropdownMenuSeparator className="bg-border" />
                         <DropdownMenuItem
-                          className="text-xs text-emerald-600 dark:text-emerald-400 hover:text-green-300 focus:text-green-300 focus:bg-green-500/10 cursor-pointer"
+                          className="text-xs text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 focus:text-emerald-800 dark:focus:text-emerald-300 focus:bg-emerald-500/12 cursor-pointer"
                           onClick={() => handleDeleteByStatus("matched")}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5 mr-2" />
                           Hapus Semua Matched
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          className="text-xs text-rose-600 dark:text-rose-400 hover:text-red-300 focus:text-red-300 focus:bg-red-500/10 cursor-pointer"
+                          className="text-xs text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 focus:text-rose-700 dark:focus:text-rose-300 focus:bg-rose-500/12 cursor-pointer"
                           onClick={() => handleDeleteByStatus("unmatched")}
                         >
                           <XCircle className="w-3.5 h-3.5 mr-2" />
                           Hapus Semua Unmatched
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          className="text-xs text-amber-600 dark:text-amber-400 hover:text-orange-300 focus:text-orange-300 focus:bg-orange-500/10 cursor-pointer"
+                          className="text-xs text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 focus:text-amber-800 dark:focus:text-amber-300 focus:bg-amber-500/12 cursor-pointer"
                           onClick={() => handleDeleteByStatus("review")}
                         >
                           <AlertTriangle className="w-3.5 h-3.5 mr-2" />
@@ -650,9 +650,9 @@ const Transactions = () => {
                               <span className="text-xs text-muted-foreground/80">{s.total} tx</span>
                             </div>
                             {/* Progress bar */}
-                            <div className="h-1 rounded-full bg-secondary/70 overflow-hidden">
+                            <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
                               <div
-                                className="h-full rounded-full bg-green-500 transition-all"
+                                className="h-full rounded-full bg-primary transition-all"
                                 style={{ width: `${matchPct}%` }}
                               />
                             </div>

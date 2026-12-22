@@ -1,13 +1,16 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import { applyThemeAccent, getSavedThemeAccent } from "./lib/themeAccent";
 
-// Default to Crisp Alabaster Light mode (toggleable to Matte Carbon Dark via ThemeToggle)
+// Apply saved theme mode (light/dark) and custom accent color before first paint
 const savedTheme = localStorage.getItem("theme-v2");
-if (savedTheme === "dark") {
+const isDark = savedTheme === "dark";
+if (isDark) {
   document.documentElement.classList.add("dark");
 } else {
   document.documentElement.classList.remove("dark");
 }
+applyThemeAccent(getSavedThemeAccent(), isDark);
 
 createRoot(document.getElementById("root")!).render(<App />);

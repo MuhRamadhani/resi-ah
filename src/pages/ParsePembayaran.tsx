@@ -1,13 +1,12 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import AdminSidebar from "@/components/AdminSidebar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
-  AlertTriangle, RefreshCw, Search, Menu, X,
-  Trash2, Plus, ShieldCheck, Smartphone, Copy, Check, ChevronDown, ChevronUp, SendHorizonal,
+  AlertTriangle, RefreshCw, Search, X,
+  Trash2, Plus, ShieldCheck, Smartphone, Copy, Check, ChevronRight, SendHorizonal,
   Clock, CheckCircle2, Pencil, ArrowDownWideNarrow, ArrowUpNarrowWide, ClipboardList,
-  ImageUp, ImageOff,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
@@ -15,10 +14,10 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter,
   AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import { motion } from "framer-motion";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import ThemeToggle from "@/components/ThemeToggle";
+import ThemeCustomizer from "@/components/ThemeCustomizer";
 import FullscreenToggle from "@/components/FullscreenToggle";
 import { AnimatedNumber, MOTION_EASE, SmoothSegmentedTabs } from "@/components/MotionPrimitives";
 
@@ -51,7 +50,6 @@ interface PaymentEntry {
   sender_jid: string | null;
   created_at: string;
   approved_at: string | null;
-  image_sent_at: string | null;
   approved_msg_id: number | null;
 }
 
@@ -106,20 +104,15 @@ export default function ParsePembayaran() {
   const [dbCount, setDbCount] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [mobileView, setMobileView] = useState<"payment" | "whitelist">("payment");
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [approving, setApproving] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
   const [copiedGroup, setCopiedGroup] = useState<string | null>(null);
+  const [copiedRaw, setCopiedRaw] = useState<string | null>(null);
+  const [expandedRaw, setExpandedRaw] = useState<Set<string>>(new Set());
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
-  // Upload gambar ucapan: id entri yang sedang diproses + input file tersembunyi.
-  // Satu input dipakai bergantian untuk semua kartu — id target disimpan di ref
-  // supaya onChange tahu entri mana yang sedang diupload.
-  const [sendingImage, setSendingImage] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const uploadTargetRef = useRef<string | null>(null);
   // Edit inline tag member / note per entri payment.
   const [editId, setEditId] = useState<string | null>(null);
   const [editTag, setEditTag] = useState("");
@@ -508,66 +501,24 @@ export default function ParsePembayaran() {
     setEditSaving(false);
   };
 
-  // Klik tombol Upload → buka file picker untuk entri ini.
-  const pickImage = (entryId: string) => {
-    uploadTargetRef.current = entryId;
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";   // reset supaya file yang sama bisa dipilih lagi
-      fileInputRef.current.click();
-    }
+  const toggleRawText = (entryId: string) => {
+    setExpandedRaw((prev) => {
+      const next = new Set(prev);
+      if (next.has(entryId)) next.delete(entryId);
+      else next.add(entryId);
+      return next;
+    });
   };
 
-  // File dipilih → langsung kirim ke group sebagai reply bergambar.
-  // Gambar tidak disimpan di storage mana pun: base64-nya dikirim ke edge
-  // function, di-upload ke Wasender, dan URL-nya hangus sendiri dalam 24 jam.
-  const handleImageChosen = async (file: File) => {
-    const entryId = uploadTargetRef.current;
-    uploadTargetRef.current = null;
-    if (!entryId) return;
-
-    const entry = entries.find(e => e.id === entryId);
-    if (!file.type.startsWith("image/")) {
-      toast({ title: "Harus berupa gambar", variant: "destructive" });
-      return;
-    }
-    // Batas Wasender untuk gambar adalah 16MB; tahan di sini biar tidak
-    // percuma bolak-balik ke server.
-    if (file.size > 16 * 1024 * 1024) {
-      toast({ title: "Gambar terlalu besar", description: "Maksimal 16MB.", variant: "destructive" });
-      return;
-    }
-
-    setSendingImage(entryId);
+  const handleCopyRaw = async (entryId: string, rawText: string) => {
     try {
-      const dataUrl: string = await new Promise((res, rej) => {
-        const reader = new FileReader();
-        reader.onload = () => res(reader.result as string);
-        reader.onerror = () => rej(new Error("Gagal membaca file"));
-        reader.readAsDataURL(file);
-      });
-
-      const { data, error } = await supabase.functions.invoke("send-payment-image", {
-        body: { entry_id: entryId, image_base64: dataUrl, mime: file.type },
-      });
-      if (error) {
-        toast({ title: "Gagal kirim gambar", description: error.message, variant: "destructive" });
-      } else if (data?.warning) {
-        // Gambar terkirim tapi status gagal disimpan (mis. kolom belum ada).
-        // Jangan tandai Terkirim — badge-nya akan balik ke No Img saat refresh,
-        // jadi lebih baik jujur sekarang daripada status yang bohong.
-        toast({ title: "Gambar terkirim, status tidak tersimpan", description: data.warning, variant: "destructive" });
-      } else {
-        const now = new Date().toISOString();
-        setEntries(prev => prev.map(e => e.id === entryId ? { ...e, image_sent_at: now } : e));
-        toast({
-          title: "Gambar terkirim",
-          description: entry ? groupName(entry) : undefined,
-        });
-      }
-    } catch (e) {
-      toast({ title: "Gagal kirim gambar", description: String(e), variant: "destructive" });
+      await navigator.clipboard.writeText(rawText);
+      setCopiedRaw(entryId);
+      setTimeout(() => setCopiedRaw((cur) => (cur === entryId ? null : cur)), 1600);
+      toast({ title: "Teks asli disalin" });
+    } catch {
+      toast({ title: "Gagal menyalin teks", variant: "destructive" });
     }
-    setSendingImage(null);
   };
 
   const totalNominal = filtered.reduce((s, e) => s + toNum(e.total_get), 0);
@@ -588,7 +539,7 @@ export default function ParsePembayaran() {
               <p className="text-[11px] text-muted-foreground truncate leading-tight mt-0.5">Pembayaran &amp; Whitelist WA</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <Button
               variant="outline"
               size="icon"
@@ -599,6 +550,7 @@ export default function ParsePembayaran() {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </Button>
+            <ThemeCustomizer />
             <FullscreenToggle />
             <ThemeToggle />
           </div>
@@ -772,7 +724,7 @@ export default function ParsePembayaran() {
                         <Button
                           size="sm"
                           onClick={handleBulkCopy}
-                          className="bg-blue-600/90 hover:bg-blue-600 text-white h-7 px-2.5 gap-1.5 text-xs"
+                          className="bg-primary hover:bg-primary/90 text-primary-foreground h-7 px-2.5 gap-1.5 text-xs"
                           title="Copy teks asli semua entri yang dipilih"
                         >
                           {copiedBulk
@@ -817,12 +769,12 @@ export default function ParsePembayaran() {
               )}
 
               {!loading && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start">
                   {filtered.map(entry => {
                     const hasPhone = !!entry.tag_phone;
                     const tagDisplay = displayTagMember(entry);
                     const isApproved = !!entry.approved_at;
-                    const imgSent = !!entry.image_sent_at;
+                    const rawOpen = expandedRaw.has(entry.id);
                     const editing = editId === entry.id;
                     const isChecked = selected.has(entry.id);
                     const expanded = mobileExpanded === entry.id;
@@ -878,34 +830,18 @@ export default function ParsePembayaran() {
                                 : <Copy className="w-2.5 h-2.5" />}
                             </span>
                           </div>
-                          <Badge className={`text-[9px] px-1 py-0 gap-0.5 border shrink-0 ${
+                          <Badge className={`text-[9px] px-1.5 py-0 gap-0.5 border shrink-0 font-semibold ${
                             isApproved
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                              : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                              ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                              : "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
                           }`}>
                             {isApproved
                               ? <CheckCircle2 className="w-2.5 h-2.5" />
                               : <Clock className="w-2.5 h-2.5" />}
                             {isApproved ? "Approved" : "Pending"}
                           </Badge>
-                          {/* Status gambar ucapan — pola sama dengan badge Approved */}
-                          <Badge
-                            className={`text-[9px] px-1 py-0 gap-0.5 border shrink-0 ${
-                              imgSent
-                                ? "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20"
-                                : "bg-secondary/80 text-muted-foreground border-border"
-                            }`}
-                            title={imgSent
-                              ? `Gambar terkirim ${fmtDate(entry.image_sent_at!)}`
-                              : "Gambar ucapan belum dikirim"}
-                          >
-                            {imgSent
-                              ? <ImageUp className="w-2.5 h-2.5" />
-                              : <ImageOff className="w-2.5 h-2.5" />}
-                            {imgSent ? "Terkirim" : "No Img"}
-                          </Badge>
                           {entry.bank && (
-                            <Badge className="text-[9px] bg-blue-500/10 text-sky-600 dark:text-sky-400 border border-blue-500/20 px-1 py-0 shrink-0">
+                            <Badge className="text-[9px] bg-primary/10 text-primary border border-primary/25 px-1.5 py-0 shrink-0 font-semibold">
                               {entry.bank}
                             </Badge>
                           )}
@@ -1007,70 +943,110 @@ export default function ParsePembayaran() {
                           <Row label="Tanggal" value={fmtDate(entry.created_at)} />
                         </div>
 
-                        {/* Footer: raw text + aksi */}
-                        <div className={`px-2 pb-1.5 flex items-center justify-between gap-1 ${
-                          expanded || editing ? "flex" : "hidden sm:flex"
+                        {/* Footer: tombol aksi rapi + panel Teks asli beranimasi full-width */}
+                        <div className={`border-t border-border/60 ${
+                          expanded || editing || rawOpen ? "block" : "hidden sm:block"
                         }`}>
-                          {entry.raw_text ? (
-                            <details className="group flex-1 min-w-0">
-                              <summary className="text-[10px] text-muted-foreground/70 cursor-pointer hover:text-muted-foreground select-none">
-                                Teks asli
-                              </summary>
-                              <pre className="mt-1.5 text-[10px] text-muted-foreground bg-secondary/70 rounded p-1.5 whitespace-pre-wrap font-mono leading-snug">
-                                {entry.raw_text}
-                              </pre>
-                            </details>
-                          ) : <span className="flex-1" />}
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-muted-foreground/70 hover:text-primary h-6 px-1.5 gap-1 text-[11px]"
-                              onClick={() => editing ? cancelEdit() : startEdit(entry)}
-                              title="Edit tag member / note"
-                            >
-                              <Pencil className="w-3 h-3" />
-                              Edit
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className={`h-6 px-1.5 gap-1 text-[11px] ${
-                                imgSent
-                                  ? "text-sky-500 hover:text-sky-300"
-                                  : "text-muted-foreground/70 hover:text-sky-600 dark:text-sky-400"
-                              }`}
-                              onClick={() => pickImage(entry.id)}
-                              disabled={sendingImage === entry.id}
-                              title={imgSent
-                                ? "Kirim ulang gambar ucapan"
-                                : "Upload gambar — langsung dikirim sebagai reply + tag member"}
-                            >
-                              <ImageUp className="w-3 h-3" />
-                              {sendingImage === entry.id ? "..." : imgSent ? "Ulang" : "Upload"}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-emerald-600 hover:text-emerald-600 dark:text-emerald-400 h-6 px-1.5 gap-1 text-[11px]"
-                              onClick={() => handleApprove(entry)}
-                              disabled={approving === entry.id}
-                              title={isApproved ? "Kirim ulang pesan Approved" : "Kirim pesan Approved ke group"}
-                            >
-                              <SendHorizonal className="w-3 h-3" />
-                              {approving === entry.id ? "..." : isApproved ? "Ulang" : "Approve"}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-muted-foreground/70 hover:text-rose-600 dark:text-rose-400 h-6 px-1.5 gap-1 text-[11px]"
-                              onClick={() => handleDelete(entry)}
-                              disabled={deleting === entry.id}
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              {deleting === entry.id ? "..." : "Hapus"}
-                            </Button>
+                          <div className="px-2 py-1.5 flex items-center justify-between gap-1">
+                            {entry.raw_text ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleRawText(entry.id)}
+                                className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md text-[10px] font-semibold transition-colors select-none ${
+                                  rawOpen
+                                    ? "bg-primary/12 text-primary"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-secondary/80"
+                                }`}
+                                aria-expanded={rawOpen}
+                              >
+                                <motion.span
+                                  animate={{ rotate: rawOpen ? 90 : 0 }}
+                                  transition={{ duration: 0.2, ease: MOTION_EASE }}
+                                  className="flex items-center"
+                                >
+                                  <ChevronRight className="w-3 h-3" />
+                                </motion.span>
+                                <span>Teks asli</span>
+                              </button>
+                            ) : <span className="flex-1" />}
+
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-6 px-1.5 gap-1 text-[11px] rounded-md"
+                                onClick={() => editing ? cancelEdit() : startEdit(entry)}
+                                title="Edit tag member / note"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                Edit
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-primary hover:text-primary hover:bg-primary/10 h-6 px-1.5 gap-1 text-[11px] font-semibold rounded-md"
+                                onClick={() => handleApprove(entry)}
+                                disabled={approving === entry.id}
+                                title={isApproved ? "Kirim ulang pesan Approved" : "Kirim pesan Approved ke group"}
+                              >
+                                <SendHorizonal className="w-3 h-3" />
+                                {approving === entry.id ? "..." : isApproved ? "Ulang" : "Approve"}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 h-6 px-1.5 gap-1 text-[11px] rounded-md"
+                                onClick={() => handleDelete(entry)}
+                                disabled={deleting === entry.id}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                {deleting === entry.id ? "..." : "Hapus"}
+                              </Button>
+                            </div>
                           </div>
+
+                          <AnimatePresence initial={false}>
+                            {entry.raw_text && rawOpen && (
+                              <motion.div
+                                key="raw-panel"
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: "auto" }}
+                                exit={{ opacity: 0, height: 0 }}
+                                transition={{ duration: 0.24, ease: MOTION_EASE }}
+                                className="overflow-hidden"
+                              >
+                                <div className="px-2 pb-2 pt-0.5">
+                                  <div className="rounded-xl border border-border bg-secondary/80 overflow-hidden">
+                                    <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-border/70 bg-elevated/80">
+                                      <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
+                                        Pesan WhatsApp Asli
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyRaw(entry.id, entry.raw_text!)}
+                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline"
+                                      >
+                                        {copiedRaw === entry.id ? (
+                                          <>
+                                            <Check className="w-3 h-3" />
+                                            Tersalin
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Copy className="w-3 h-3" />
+                                            Salin
+                                          </>
+                                        )}
+                                      </button>
+                                    </div>
+                                    <pre className="p-2.5 text-[11px] text-foreground whitespace-pre-wrap break-words font-mono leading-relaxed max-h-56 overflow-y-auto">
+                                      {entry.raw_text}
+                                    </pre>
+                                  </div>
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
                         </div>
                       </motion.div>
                     );
@@ -1082,13 +1058,13 @@ export default function ParsePembayaran() {
             {/* ── Whitelist sidebar (desktop: kanan, mobile: tab Whitelist) ── */}
             <div className={`w-full lg:w-[27rem] lg:shrink-0 card-elevated overflow-hidden lg:sticky lg:top-0 ${mobileView === "payment" ? "hidden lg:block" : "block"}`}>
               {/* Header */}
-              <div className="flex items-center justify-between px-4 py-3.5 border-b border-border bg-emerald-500/8">
+              <div className="flex items-center justify-between px-4 py-3.5 border-b border-border bg-accent/60">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <div className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                   <span className="text-sm font-bold text-foreground">Whitelist</span>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                  <span className="font-mono text-xs font-semibold tabular-nums text-primary">
                     {wlSearch.trim() ? `${filteredWhitelist.length} / ${whitelist.length}` : whitelist.length}
                   </span>
                 </div>
@@ -1140,7 +1116,7 @@ export default function ParsePembayaran() {
                     size="sm"
                     onClick={handleWlAdd}
                     disabled={wlAdding || !wlPhone.trim()}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 lg:h-9 px-3.5 shrink-0 gap-1.5 rounded-xl font-semibold shadow-sm"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground h-10 lg:h-9 px-3.5 shrink-0 gap-1.5 rounded-xl font-semibold shadow-sm"
                   >
                     <Plus className="w-4 h-4" />
                     {wlAdding ? "..." : "Tambah"}
@@ -1251,7 +1227,7 @@ export default function ParsePembayaran() {
                                 size="sm"
                                 onClick={handleWlSave}
                                 disabled={wlSaving || !wlEditPhone.trim()}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white h-8 lg:h-7 px-3 gap-1 text-xs rounded-lg flex-1"
+                                className="bg-primary hover:bg-primary/90 text-primary-foreground h-8 lg:h-7 px-3 gap-1 text-xs rounded-lg flex-1"
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 {wlSaving ? "..." : "Simpan"}
@@ -1269,7 +1245,7 @@ export default function ParsePembayaran() {
                           </div>
                         ) : (
                           <>
-                            <div className="w-7 h-7 lg:w-6 lg:h-6 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                            <div className="w-7 h-7 lg:w-6 lg:h-6 rounded-lg bg-primary/12 text-primary flex items-center justify-center shrink-0 mt-0.5">
                               <Smartphone className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
                             </div>
                             <div className="flex-1 min-w-0">
@@ -1339,12 +1315,12 @@ export default function ParsePembayaran() {
                       onClick={() => handleNoteToggle(kw)}
                       className={`flex flex-col sm:flex-row items-center justify-between gap-1.5 px-2.5 py-2.5 rounded-xl border text-xs font-semibold transition-all ${
                         noteWl[kw]
-                          ? "bg-emerald-500/12 border-emerald-500/40 text-emerald-700 dark:text-emerald-400 shadow-sm"
+                          ? "bg-accent border-primary/40 text-accent-foreground shadow-sm"
                           : "bg-card border-border text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       <span className="truncate">{kw}</span>
-                      <span className={`w-7 h-4 rounded-full flex items-center shrink-0 transition-colors ${noteWl[kw] ? "bg-emerald-500" : "bg-muted-foreground/30"}`}>
+                      <span className={`w-7 h-4 rounded-full flex items-center shrink-0 transition-colors ${noteWl[kw] ? "bg-primary" : "bg-muted-foreground/30"}`}>
                         <span className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform mx-0.5 ${noteWl[kw] ? "translate-x-3" : "translate-x-0"}`} />
                       </span>
                     </button>
@@ -1356,19 +1332,6 @@ export default function ParsePembayaran() {
           </div>
         </div>
       </div>
-
-      {/* Input file tersembunyi — dipakai bersama oleh semua tombol Upload.
-          1 gambar saja (tanpa multiple), langsung terkirim saat dipilih. */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={e => {
-          const f = e.target.files?.[0];
-          if (f) handleImageChosen(f);
-        }}
-      />
 
       {/* Konfirmasi hapus — satuan & bulk pakai dialog yang sama */}
       <AlertDialog open={!!confirmDel} onOpenChange={(o) => !o && setConfirmDel(null)}>
