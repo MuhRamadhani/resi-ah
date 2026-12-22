@@ -139,9 +139,9 @@ const AdminLayout = () => {
         <motion.div
           key={location.pathname}
           initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.26, ease: MOTION_EASE }}
-          className="min-h-screen pb-24 lg:pb-0 will-change-[transform,opacity]"
+          animate={{ opacity: 1, y: 0, transitionEnd: { transform: "none" } }}
+          transition={{ duration: 0.24, ease: MOTION_EASE }}
+          className="min-h-screen pb-24 lg:pb-0"
         >
           <Outlet />
         </motion.div>

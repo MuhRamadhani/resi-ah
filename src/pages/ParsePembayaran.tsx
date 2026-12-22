@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import AdminSidebar from "@/components/AdminSidebar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1289,18 +1290,20 @@ export default function ParsePembayaran() {
         </div>
       </div>
 
-      {/* Modal Teks Asli beranimasi — tidak menggeser atau meninggikan kartu lain */}
-      <AnimatePresence>
-        {rawModalEntry && rawModalEntry.raw_text && (
-          <motion.div
-            key="raw-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-foreground/35 dark:bg-black/65 backdrop-blur-[3px]"
-            onClick={() => setRawModalEntry(null)}
-          >
+      {/* Modal Teks Asli beranimasi (portal ke body agar selalu di tengah viewport) */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {rawModalEntry && rawModalEntry.raw_text && (
+              <motion.div
+                key="raw-modal-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-[3px]"
+                onClick={() => setRawModalEntry(null)}
+              >
             <motion.div
               key="raw-modal-card"
               initial={{ opacity: 0, scale: 0.94, y: 20 }}
@@ -1397,9 +1400,11 @@ export default function ParsePembayaran() {
                 </div>
               </div>
             </motion.div>
-          </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* Konfirmasi hapus — satuan & bulk pakai dialog yang sama */}
       <AlertDialog open={!!confirmDel} onOpenChange={(o) => !o && setConfirmDel(null)}>

@@ -206,3 +206,135 @@ export function exportReceiptsToPdf(options: {
 
   return { uniqueCount: unique.length, duplicateCount, filename };
 }
+
+export interface ExportableCocokkanRow {
+  nama: string;
+  count: number;
+  nominal: number;
+  jamResi: string;
+  jamTransaksi: string;
+}
+
+export function exportCocokkanToPdf(options: {
+  rows: ExportableCocokkanRow[];
+  date: string;
+  totalPending: number;
+  totalGroups: number;
+  txTotal: number;
+  txMatched: number;
+  txUnmatched: number;
+}): string {
+  const { rows, date, totalPending, totalGroups, txTotal, txMatched, txUnmatched } = options;
+
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  // Brand header bar
+  doc.setFillColor(15, 118, 110);
+  doc.rect(0, 0, pageWidth, 24, "F");
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(15);
+  doc.text("Laporan Pencocokan Pending", 14, 11);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  const dateLabel = new Date(`${date}T00:00:00+07:00`).toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+  doc.text(`Tanggal Data: ${dateLabel}`, 14, 17.5);
+
+  const exportedAt = new Date().toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  doc.text(`Diexport: ${exportedAt}`, pageWidth - 14, 17.5, { align: "right" });
+
+  // Clean summary strip
+  doc.setFillColor(241, 245, 249);
+  doc.roundedRect(14, 29, pageWidth - 28, 14, 2, 2, "F");
+
+  doc.setTextColor(71, 85, 105);
+  doc.setFontSize(8);
+  doc.setFont("helvetica", "normal");
+  doc.text("Resi Pending", 19, 34.5);
+  doc.text("Kelompok", 58, 34.5);
+  doc.text("Transaksi Masuk", 96, 34.5);
+  doc.text("Status Transaksi", pageWidth - 19, 34.5, { align: "right" });
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFontSize(10);
+  doc.setFont("helvetica", "bold");
+  doc.text(`${totalPending} resi`, 19, 40);
+  doc.text(`${totalGroups} kelompok`, 58, 40);
+  doc.text(`${txTotal} transaksi`, 96, 40);
+  doc.setTextColor(15, 118, 110);
+  doc.text(`${txMatched} Matched / ${txUnmatched} Unmatched`, pageWidth - 19, 40, { align: "right" });
+
+  const body = rows.map((r, idx) => [
+    String(idx + 1),
+    r.nama,
+    r.count > 1 ? `${r.count} resi` : "1 resi",
+    formatRupiah(r.nominal),
+    r.jamResi || "-",
+    r.jamTransaksi || "-",
+  ]);
+
+  autoTable(doc, {
+    startY: 48,
+    head: [["No", "Nama", "Jumlah", "Nominal", "Jam Resi", "Jam Transaksi Masuk"]],
+    body,
+    theme: "striped",
+    headStyles: {
+      fillColor: [15, 118, 110],
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      fontSize: 8.5,
+    },
+    styles: {
+      fontSize: 8,
+      cellPadding: 2.5,
+      textColor: [30, 41, 59],
+      lineColor: [226, 232, 240],
+      lineWidth: 0.1,
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    columnStyles: {
+      0: { cellWidth: 10, halign: "center" },
+      1: { cellWidth: 44 },
+      2: { cellWidth: 18, halign: "center" },
+      3: { cellWidth: 29, halign: "right", fontStyle: "bold" },
+      4: { cellWidth: 22, halign: "center" },
+      5: { cellWidth: 59 },
+    },
+    margin: { left: 14, right: 14, bottom: 14 },
+    didDrawPage: () => {
+      const pageCount = doc.getNumberOfPages();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      doc.setFontSize(7.5);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(148, 163, 184);
+      doc.text("Resi AH • Pencocokan Pending vs Transaksi Masuk", 14, pageHeight - 7);
+      doc.text(
+        `Halaman ${doc.getCurrentPageInfo().pageNumber} dari ${pageCount}`,
+        pageWidth - 14,
+        pageHeight - 7,
+        { align: "right" }
+      );
+    },
+  });
+
+  const filename = `cocokkan-pending-${date}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+

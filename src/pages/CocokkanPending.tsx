@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -12,13 +13,13 @@ import {
   Eye,
   X,
   XCircle,
-  Check,
   AlertCircle,
-  Copy,
+  Download,
   Image as ImageIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getImageProxyUrl } from "@/lib/deleteStorage";
+import { exportCocokkanToPdf } from "@/lib/exportReceiptsPdf";
 import { useToast } from "@/hooks/use-toast";
 import AdminSidebar from "@/components/AdminSidebar";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -128,7 +129,8 @@ export default function CocokkanPending() {
   const [detailGroup, setDetailGroup] = useState<GroupedMatch | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState<string | null>(null);
-  const [copiedSummary, setCopiedSummary] = useState(false);
+  const [detailImageUrl, setDetailImageUrl] = useState<string | null>(null);
+  const [detailImageLoading, setDetailImageLoading] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -148,6 +150,36 @@ export default function CocokkanPending() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [detailGroup, previewUrl]);
+
+  // Auto-load 1 representative receipt image when Detail modal opens (for duplicates, pick the first one)
+  const firstDetailReceiptId = detailGroup?.receipts[0]?.id ?? null;
+  useEffect(() => {
+    if (!firstDetailReceiptId) {
+      setDetailImageUrl(null);
+      setDetailImageLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setDetailImageUrl(null);
+    setDetailImageLoading(true);
+    supabase
+      .from("receipts")
+      .select("image_url")
+      .eq("id", firstDetailReceiptId)
+      .single()
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (!error && data?.image_url) {
+          setDetailImageUrl(getImageProxyUrl(data.image_url));
+        } else {
+          setDetailImageUrl(null);
+        }
+        setDetailImageLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [firstDetailReceiptId]);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -392,21 +424,35 @@ export default function CocokkanPending() {
     }
   };
 
-  const handleCopyTableText = async () => {
+  const handleExportPdf = () => {
     if (filteredGroups.length === 0) return;
-    const header = `Pencocokan Pending (${formatDateId(date)})\n${pendingReceipts.length} resi Pending | ${txStats.total} transaksi masuk (${txStats.matched} Matched, ${txStats.unmatched} Unmatched)\n`;
-    const lines = filteredGroups.map((g) => {
-      const countLabel = g.receipts.length > 1 ? ` (${g.receipts.length} resi)` : "";
-      const txText = g.txTimes.length > 0 ? g.txTimes.join(", ") : "-";
-      return `${g.nama}${countLabel}\t${formatRupiah(g.nominal)}\t${g.primaryJamResi}\t${txText}`;
-    });
     try {
-      await navigator.clipboard.writeText(`${header}\nNama\tNominal\tJam Resi\tJam Transaksi Masuk\n${lines.join("\n")}`);
-      setCopiedSummary(true);
-      setTimeout(() => setCopiedSummary(false), 1800);
-      toast({ title: "Ringkasan berhasil disalin" });
-    } catch {
-      toast({ title: "Gagal menyalin ringkasan", variant: "destructive" });
+      const filename = exportCocokkanToPdf({
+        rows: filteredGroups.map((g) => ({
+          nama: g.nama,
+          count: g.receipts.length,
+          nominal: g.nominal,
+          jamResi: g.jamResiList.length > 0 ? g.jamResiList.join(", ") : "-",
+          jamTransaksi: g.txTimes.length > 0 ? g.txTimes.join(", ") : "-",
+        })),
+        date,
+        totalPending: pendingReceipts.length,
+        totalGroups: groupedMatches.length,
+        txTotal: txStats.total,
+        txMatched: txStats.matched,
+        txUnmatched: txStats.unmatched,
+      });
+      toast({
+        title: "PDF berhasil diunduh",
+        description: filename,
+      });
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Terjadi kesalahan saat membuat PDF.";
+      toast({
+        title: "Gagal export PDF",
+        description: msg,
+        variant: "destructive",
+      });
     }
   };
 
@@ -477,12 +523,12 @@ export default function CocokkanPending() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleCopyTableText}
+              onClick={handleExportPdf}
               disabled={filteredGroups.length === 0}
-              className="h-9 rounded-xl border-border gap-1.5 text-xs"
+              className="h-9 rounded-xl border-primary/35 text-primary hover:bg-primary/10 hover:text-primary gap-1.5 text-xs font-semibold"
             >
-              {copiedSummary ? <Check className="w-3.5 h-3.5 text-primary" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedSummary ? "Tersalin" : "Salin Tabel"}
+              <Download className="w-3.5 h-3.5" />
+              Export PDF
             </Button>
             <Button
               type="button"
@@ -513,12 +559,13 @@ export default function CocokkanPending() {
               type="button"
               variant="outline"
               size="icon"
-              onClick={handleCopyTableText}
+              onClick={handleExportPdf}
               disabled={filteredGroups.length === 0}
-              className="w-10 h-10 rounded-xl bg-card border-border shrink-0"
-              aria-label="Salin tabel"
+              className="w-10 h-10 rounded-xl bg-card border-primary/35 text-primary shrink-0"
+              aria-label="Export PDF"
+              title="Export PDF"
             >
-              {copiedSummary ? <Check className="w-4 h-4 text-primary" /> : <Copy className="w-4 h-4" />}
+              <Download className="w-4 h-4" />
             </Button>
             <Button
               type="button"
@@ -533,22 +580,34 @@ export default function CocokkanPending() {
             </Button>
           </div>
 
-          {/* Summary sentence banner */}
+          {/* Clean summary header strip */}
           <Card className="card-elevated">
-            <CardContent className="p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0 mt-0.5">
+            <CardContent className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0">
                   <ArrowLeftRight className="w-4 h-4" />
                 </div>
-                <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed">
-                  Pencocokan <strong className="text-foreground">{formatDateId(date)}</strong>.{" "}
-                  Ditemukan <strong className="text-amber-700 dark:text-amber-300">{pendingReceipts.length} resi Pending</strong>{" "}
-                  ({groupedMatches.length} kelompok) dan{" "}
-                  <strong className="text-foreground">{txStats.total} transaksi masuk</strong>:{" "}
-                  <span className="text-emerald-700 dark:text-emerald-300 font-semibold">{txStats.matched} Matched</span>,{" "}
-                  <span className="text-rose-600 dark:text-rose-400 font-semibold">{txStats.unmatched} Unmatched</span>.
-                  {" "}Resi berulang dikelompokkan berdasarkan nama dan nominal, dengan semua jam transaksi masuk ditampilkan.
-                </p>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-foreground leading-tight">
+                    Ringkasan Pencocokan
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                    {formatDateId(date)} · Dikelompokkan per nama dan nominal
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-secondary border border-border text-xs font-medium text-foreground tabular-nums">
+                  {groupedMatches.length} kelompok
+                </span>
+                <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  {txStats.matched} Matched
+                </span>
+                <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-xs font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  {txStats.unmatched} Unmatched
+                </span>
               </div>
             </CardContent>
           </Card>
@@ -681,7 +740,7 @@ export default function CocokkanPending() {
                         <TableHead className="text-xs font-bold text-foreground">Nominal</TableHead>
                         <TableHead className="text-xs font-bold text-foreground">Jam Resi</TableHead>
                         <TableHead className="text-xs font-bold text-foreground">Jam Transaksi Masuk</TableHead>
-                        <TableHead className="text-xs font-bold text-foreground text-right">Aksi</TableHead>
+                        <TableHead className="text-xs font-bold text-foreground w-[216px] text-right">Aksi</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -759,16 +818,16 @@ export default function CocokkanPending() {
                                 <span className="text-xs font-mono text-muted-foreground">-</span>
                               )}
                             </TableCell>
-                            <TableCell className="align-middle text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
+                            <TableCell className="align-middle text-right whitespace-nowrap w-[216px]">
+                              <div className="inline-flex items-center justify-end gap-2">
                                 <Button
                                   type="button"
                                   variant="outline"
                                   size="sm"
                                   onClick={() => setDetailGroup(g)}
-                                  className="h-8 px-2.5 rounded-lg border-border text-xs gap-1"
+                                  className="h-8 w-[78px] px-2 rounded-lg border-border text-xs gap-1 justify-center"
                                 >
-                                  <Eye className="w-3.5 h-3.5" />
+                                  <Eye className="w-3.5 h-3.5 shrink-0" />
                                   Detail
                                 </Button>
                                 <Button
@@ -783,12 +842,12 @@ export default function CocokkanPending() {
                                       `${g.nama} (${formatRupiah(g.nominal)})`
                                     )
                                   }
-                                  className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1 font-semibold"
+                                  className="h-8 w-[112px] px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1 font-semibold justify-center tabular-nums"
                                 >
                                   {isBusy ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                                   ) : (
-                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                   )}
                                   Approve{g.receipts.length > 1 ? ` (${g.receipts.length})` : ""}
                                 </Button>
@@ -921,62 +980,106 @@ export default function CocokkanPending() {
         </main>
       </div>
 
-      {/* Animated Detail Popup for individual receipt approval/rejection */}
-      <AnimatePresence>
-        {detailGroup && (
-          <motion.div
-            key="detail-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={() => setDetailGroup(null)}
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-4 bg-foreground/35 dark:bg-black/65 backdrop-blur-[3px]"
-          >
-            <motion.div
-              key="detail-modal"
-              initial={{ opacity: 0, scale: 0.94, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 16 }}
-              transition={{ type: "spring", stiffness: 380, damping: 30 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl max-h-[88vh] flex flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden"
-            >
-              <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-border bg-accent/55 shrink-0">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base font-bold text-foreground truncate">
-                      {detailGroup.nama}
-                    </h2>
-                    <Badge className="text-[10px] font-semibold bg-primary/12 text-primary border border-primary/25">
-                      {detailGroup.receipts.length} resi Pending
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-0.5 font-mono">
-                    {formatRupiah(detailGroup.nominal)}
-                    {detailGroup.nomorHp ? ` · ${detailGroup.nomorHp}` : ""}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setDetailGroup(null)}
-                  className="w-8 h-8 rounded-xl text-muted-foreground hover:text-foreground shrink-0"
+      {/* Animated Detail Popup (rendered via portal to body so it always centers in viewport) */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {detailGroup && (
+              <motion.div
+                key="detail-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => setDetailGroup(null)}
+                className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-[3px]"
+              >
+                <motion.div
+                  key="detail-modal"
+                  initial={{ opacity: 0, scale: 0.94, y: 20 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: 16 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-xl max-h-[88vh] flex flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden"
                 >
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
+                  <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-border bg-accent/55 shrink-0">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-base font-bold text-foreground truncate">
+                          {detailGroup.nama}
+                        </h2>
+                        <Badge className="text-[10px] font-semibold bg-primary/12 text-primary border border-primary/25">
+                          {detailGroup.receipts.length} resi Pending
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5 font-mono">
+                        {formatRupiah(detailGroup.nominal)}
+                        {detailGroup.nomorHp ? ` · ${detailGroup.nomorHp}` : ""}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setDetailGroup(null)}
+                      className="w-8 h-8 rounded-xl text-muted-foreground hover:text-foreground shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
 
-              <div className="p-4 space-y-4 overflow-y-auto flex-1">
-                {/* Matching Incoming Transactions */}
-                <div className="space-y-2">
-                  <h3 className="text-xs font-bold text-foreground uppercase tracking-wide">
-                    Transaksi Masuk Nominal Sama ({detailGroup.matchingTx.length})
-                  </h3>
-                  {detailGroup.matchingTx.length === 0 ? (
-                    <div className="rounded-xl border border-border bg-secondary/50 px-3.5 py-3 text-xs text-muted-foreground">
-                      Belum ada transaksi masuk dengan nominal {formatRupiah(detailGroup.nominal)} pada {formatDateId(date)}.
+                  <div className="p-4 space-y-4 overflow-y-auto flex-1">
+                    {/* Single representative receipt image */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-bold text-foreground uppercase tracking-wide">
+                          Gambar Resi
+                        </h3>
+                        {detailGroup.receipts.length > 1 && (
+                          <span className="text-[11px] text-muted-foreground">
+                            Menampilkan 1 dari {detailGroup.receipts.length} resi
+                          </span>
+                        )}
+                      </div>
+                      {detailImageLoading ? (
+                        <div className="h-44 rounded-xl border border-border bg-secondary/50 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                          <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                          <span className="text-xs">Memuat gambar resi...</span>
+                        </div>
+                      ) : detailImageUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewUrl(detailImageUrl)}
+                          className="group relative w-full rounded-xl border border-border bg-secondary/45 overflow-hidden flex items-center justify-center max-h-64 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          title="Klik untuk memperbesar gambar"
+                        >
+                          <img
+                            src={detailImageUrl}
+                            alt={`Bukti resi ${detailGroup.nama}`}
+                            className="max-h-64 w-auto object-contain"
+                          />
+                          <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/70 text-white text-[11px] font-medium opacity-90 group-hover:opacity-100 transition-opacity">
+                            <Eye className="w-3 h-3" />
+                            Perbesar
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="h-24 rounded-xl border border-border bg-secondary/45 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                          <ImageIcon className="w-4 h-4" />
+                          <span>Gambar resi tidak tersedia</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Matching Incoming Transactions */}
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-bold text-foreground uppercase tracking-wide">
+                        Transaksi Masuk Nominal Sama ({detailGroup.matchingTx.length})
+                      </h3>
+                      {detailGroup.matchingTx.length === 0 ? (
+                        <div className="rounded-xl border border-border bg-secondary/50 px-3.5 py-3 text-xs text-muted-foreground">
+                          Belum ada transaksi masuk dengan nominal {formatRupiah(detailGroup.nominal)} pada {formatDateId(date)}.
                     </div>
                   ) : (
                     <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
@@ -1140,50 +1243,56 @@ export default function CocokkanPending() {
                   Approve Semua ({detailGroup.receipts.length})
                 </Button>
               </div>
-            </motion.div>
-          </motion.div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
-      {/* Receipt Image Preview Modal */}
-      <AnimatePresence>
-        {previewUrl && (
-          <motion.div
-            key="img-preview-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            onClick={() => setPreviewUrl(null)}
-            className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-          >
-            <motion.div
-              key="img-preview-box"
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.92 }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative max-w-2xl w-full max-h-[90vh] flex flex-col items-center"
-            >
-              <Button
-                type="button"
-                size="icon"
-                variant="secondary"
+      {/* Receipt Image Preview Modal (rendered via portal to body) */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {previewUrl && (
+              <motion.div
+                key="img-preview-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
                 onClick={() => setPreviewUrl(null)}
-                className="absolute -top-3 -right-3 z-10 w-9 h-9 rounded-full shadow-lg"
-                aria-label="Tutup preview"
+                className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
               >
-                <X className="w-4 h-4" />
-              </Button>
-              <img
-                src={previewUrl}
-                alt="Bukti resi"
-                className="max-h-[85vh] w-auto rounded-xl border border-white/15 shadow-2xl object-contain bg-black"
-              />
-            </motion.div>
-          </motion.div>
+                <motion.div
+                  key="img-preview-box"
+                  initial={{ opacity: 0, scale: 0.92 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.92 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative max-w-2xl w-full max-h-[90vh] flex flex-col items-center"
+                >
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="secondary"
+                    onClick={() => setPreviewUrl(null)}
+                    className="absolute -top-3 -right-3 z-10 w-9 h-9 rounded-full shadow-lg"
+                    aria-label="Tutup preview"
+                  >
+                    <X className="w-4 h-4" />
+                  </Button>
+                  <img
+                    src={previewUrl}
+                    alt="Bukti resi"
+                    className="max-h-[85vh] w-auto rounded-xl border border-white/15 shadow-2xl object-contain bg-black"
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 }
