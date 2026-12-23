@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import AdminSidebar from "@/components/AdminSidebar";
 import ThemeToggle from "@/components/ThemeToggle";
 import FullscreenToggle from "@/components/FullscreenToggle";
+import { DatePicker } from "@/components/DatePicker";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   AlertDialog,
@@ -373,11 +374,10 @@ const Transactions = () => {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="text-xs text-muted-foreground block mb-1">Tanggal</label>
-                      <Input
-                        type="date"
+                      <DatePicker
                         value={date}
-                        onChange={(e) => setDate(e.target.value)}
-                        className="h-9 text-xs bg-secondary border-border text-foreground dark:[&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-70"
+                        onChange={setDate}
+                        className="h-9 rounded-lg bg-secondary border-border text-xs"
                       />
                     </div>
                     <div>

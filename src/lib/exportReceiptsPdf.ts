@@ -108,15 +108,6 @@ export function exportReceiptsToPdf(options: {
     : "Semua Tanggal";
   doc.text(`Tanggal Data: ${dateLabel}`, 14, 17.5);
 
-  const exportedAt = new Date().toLocaleString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  doc.text(`Diexport: ${exportedAt}`, pageWidth - 14, 17.5, { align: "right" });
-
   // Summary strip
   const totalNominal = unique.reduce((sum, r) => sum + (Number(r.nominal) || 0), 0);
   doc.setFillColor(241, 245, 249); // slate-100
@@ -209,6 +200,7 @@ export function exportReceiptsToPdf(options: {
 
 export interface ExportableCocokkanRow {
   nama: string;
+  groupName?: string;
   count: number;
   nominal: number;
   jamResi: string;
@@ -279,15 +271,6 @@ export function exportCocokkanToPdf(options: {
   });
   doc.text(`Tanggal Data: ${dateLabel}`, 14, 17.5);
 
-  const exportedAt = new Date().toLocaleString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  doc.text(`Diexport: ${exportedAt}`, pageWidth - 14, 17.5, { align: "right" });
-
   // Clean summary strip
   doc.setFillColor(241, 245, 249);
   doc.roundedRect(14, 29, pageWidth - 28, 14, 2, 2, "F");
@@ -314,6 +297,7 @@ export function exportCocokkanToPdf(options: {
   const body = rows.map((r, idx) => [
     String(idx + 1),
     r.nama,
+    r.groupName || "-",
     r.count > 1 ? `${r.count} resi` : "1 resi",
     formatRupiah(r.nominal),
     r.jamResi || "-",
@@ -322,7 +306,7 @@ export function exportCocokkanToPdf(options: {
 
   autoTable(doc, {
     startY: 48,
-    head: [["No", "Nama", "Jumlah", "Nominal", "Jam Resi", "Jam Transaksi Masuk"]],
+    head: [["No", "Nama", "Group", "Jumlah", "Nominal", "Jam Resi", "Jam Transaksi Masuk"]],
     body,
     theme: "striped",
     headStyles: {
@@ -342,12 +326,13 @@ export function exportCocokkanToPdf(options: {
       fillColor: [248, 250, 252],
     },
     columnStyles: {
-      0: { cellWidth: 10, halign: "center" },
-      1: { cellWidth: 44 },
-      2: { cellWidth: 18, halign: "center" },
-      3: { cellWidth: 29, halign: "right", fontStyle: "bold" },
-      4: { cellWidth: 22, halign: "center" },
-      5: { cellWidth: 59 },
+      0: { cellWidth: 9, halign: "center" },
+      1: { cellWidth: 37 },
+      2: { cellWidth: 24, halign: "center" },
+      3: { cellWidth: 16, halign: "center" },
+      4: { cellWidth: 26, halign: "right", fontStyle: "bold" },
+      5: { cellWidth: 20, halign: "center" },
+      6: { cellWidth: 50 },
     },
     margin: { left: 14, right: 14, bottom: 14 },
     didDrawPage: () => {

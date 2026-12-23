@@ -10,6 +10,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import ThemeToggle from "@/components/ThemeToggle";
 import FullscreenToggle from "@/components/FullscreenToggle";
+import { DatePicker } from "@/components/DatePicker";
 import AdminSidebar from "@/components/AdminSidebar";
 
 type Row = {
@@ -89,7 +90,7 @@ const RiwayatTransaksi = () => {
               <div className="flex flex-wrap gap-3 items-end">
                 <div className="flex-1 min-w-[200px]">
                   <label className="text-sm block mb-2 text-muted-foreground font-medium">Tanggal</label>
-                  <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="bg-secondary border-border text-foreground focus:border-primary/60" />
+                  <DatePicker value={date} onChange={setDate} className="h-10 rounded-xl bg-secondary border-border" />
                 </div>
                 <Button variant="outline" onClick={load} className="bg-secondary border-border text-foreground/85 hover:bg-secondary">
                   <Loader2 className={`w-4 h-4 mr-1 ${loading ? 'animate-spin' : ''}`} />

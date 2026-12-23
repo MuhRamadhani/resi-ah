@@ -142,7 +142,7 @@ export async function exportCocokkanToJpeg(options: {
   const W = 1080;
   const padX = 36;
   const tableW = W - padX * 2; // 1008
-  const colWidths = [56, 290, 96, 152, 124, 290]; // sum = 1008
+  const colWidths = [52, 232, 130, 86, 144, 114, 250]; // sum = 1008
   const headerH = 96;
   const summaryTop = headerH + 22;
   const summaryH = 66;
@@ -163,6 +163,7 @@ export async function exportCocokkanToJpeg(options: {
   interface MeasuredRow {
     index: number;
     namaLines: string[];
+    groupLines: string[];
     jumlah: string;
     nominal: string;
     jamResiLines: string[];
@@ -175,17 +176,27 @@ export async function exportCocokkanToJpeg(options: {
     mctx.font = `600 14px ${fontStack}`;
     const namaLines = wrapText(mctx, r.nama || "-", colWidths[1] - cellPadX * 2);
 
-    mctx.font = `500 13px ${monoStack}`;
-    const jamResiLines = wrapText(mctx, r.jamResi || "-", colWidths[4] - cellPadX * 2);
-    const jamTxLines = wrapText(mctx, r.jamTransaksi || "-", colWidths[5] - cellPadX * 2);
+    mctx.font = `600 12.5px ${monoStack}`;
+    const groupLines = wrapText(mctx, r.groupName || "-", colWidths[2] - cellPadX * 2);
 
-    const maxLines = Math.max(namaLines.length, jamResiLines.length, jamTxLines.length, 1);
+    mctx.font = `500 13px ${monoStack}`;
+    const jamResiLines = wrapText(mctx, r.jamResi || "-", colWidths[5] - cellPadX * 2);
+    const jamTxLines = wrapText(mctx, r.jamTransaksi || "-", colWidths[6] - cellPadX * 2);
+
+    const maxLines = Math.max(
+      namaLines.length,
+      groupLines.length,
+      jamResiLines.length,
+      jamTxLines.length,
+      1
+    );
     const height = Math.max(44, maxLines * lineH + cellPadY * 2);
     const hasTx = Boolean(r.jamTransaksi && r.jamTransaksi.trim() !== "-");
 
     return {
       index: idx + 1,
       namaLines,
+      groupLines,
       jumlah: r.count > 1 ? `${r.count} resi` : "1 resi",
       nominal: formatRupiah(r.nominal),
       jamResiLines,
@@ -237,16 +248,6 @@ export async function exportCocokkanToJpeg(options: {
   ctx.font = `400 14px ${fontStack}`;
   ctx.fillText(`Tanggal Data: ${dateFullLabel}`, padX, 60);
 
-  const exportedAt = new Date().toLocaleString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  ctx.textAlign = "right";
-  ctx.fillText(`Diexport: ${exportedAt}`, W - padX, 60);
-
   // Summary strip
   drawRoundedRect(ctx, padX, summaryTop, tableW, summaryH, 10);
   ctx.fillStyle = "#f1f5f9";
@@ -283,6 +284,7 @@ export async function exportCocokkanToJpeg(options: {
   const heads: Array<{ label: string; align: CanvasTextAlign }> = [
     { label: "No", align: "center" },
     { label: "Nama", align: "left" },
+    { label: "Group", align: "center" },
     { label: "Jumlah", align: "center" },
     { label: "Nominal", align: "right" },
     { label: "Jam Resi", align: "center" },
@@ -339,21 +341,32 @@ export async function exportCocokkanToJpeg(options: {
     });
     rx += colWidths[1];
 
+    // Group
+    ctx.fillStyle = "#334155";
+    ctx.font = `600 12.5px ${monoStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const groupStartY = y + (row.height - row.groupLines.length * lineH) / 2 + 3;
+    row.groupLines.forEach((line, li) => {
+      ctx.fillText(line, rx + colWidths[2] / 2, groupStartY + li * lineH);
+    });
+    rx += colWidths[2];
+
     // Jumlah
     ctx.fillStyle = row.jumlah === "1 resi" ? "#475569" : "#0f766e";
     ctx.font = `${row.jumlah === "1 resi" ? "500" : "700"} 13px ${fontStack}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(row.jumlah, rx + colWidths[2] / 2, y + row.height / 2);
-    rx += colWidths[2];
+    ctx.fillText(row.jumlah, rx + colWidths[3] / 2, y + row.height / 2);
+    rx += colWidths[3];
 
     // Nominal
     ctx.fillStyle = "#0f172a";
     ctx.font = `700 13px ${monoStack}`;
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    ctx.fillText(row.nominal, rx + colWidths[3] - cellPadX, y + row.height / 2);
-    rx += colWidths[3];
+    ctx.fillText(row.nominal, rx + colWidths[4] - cellPadX, y + row.height / 2);
+    rx += colWidths[4];
 
     // Jam Resi
     ctx.fillStyle = "#334155";
@@ -362,9 +375,9 @@ export async function exportCocokkanToJpeg(options: {
     ctx.textBaseline = "top";
     const jamResiStartY = y + (row.height - row.jamResiLines.length * lineH) / 2 + 2;
     row.jamResiLines.forEach((line, li) => {
-      ctx.fillText(line, rx + colWidths[4] / 2, jamResiStartY + li * lineH);
+      ctx.fillText(line, rx + colWidths[5] / 2, jamResiStartY + li * lineH);
     });
-    rx += colWidths[4];
+    rx += colWidths[5];
 
     // Jam Transaksi Masuk
     ctx.fillStyle = row.hasTx ? "#0f766e" : "#94a3b8";

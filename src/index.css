@@ -4,29 +4,29 @@
 
 @layer base {
   :root {
-    --background: 214 32% 91%;
-    --foreground: 222 47% 11%;
+    --background: 175 22% 97%;
+    --foreground: 175 28% 12%;
 
     --surface: 0 0% 100%;
-    --elevated: 214 28% 95%;
+    --elevated: 175 20% 95%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 175 28% 12%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 175 28% 12%;
 
     --primary: 175 77% 26%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 214 26% 92%;
-    --secondary-foreground: 222 38% 15%;
+    --secondary: 175 18% 95%;
+    --secondary-foreground: 175 28% 16%;
 
-    --muted: 214 24% 91%;
-    --muted-foreground: 215 22% 33%;
+    --muted: 175 16% 95%;
+    --muted-foreground: 175 14% 38%;
 
-    --accent: 175 48% 90%;
-    --accent-foreground: 175 78% 19%;
+    --accent: 175 48% 93%;
+    --accent-foreground: 175 78% 22%;
 
     --destructive: 347 77% 48%;
     --destructive-foreground: 0 0% 100%;
@@ -37,46 +37,49 @@
     --warning: 32 95% 40%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 214 22% 79%;
-    --input: 214 22% 78%;
+    --border: 175 18% 88%;
+    --input: 175 18% 86%;
     --ring: 175 77% 26%;
 
     --radius: 0.9rem;
 
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 215 24% 28%;
+    --shadow-card: 0 1px 2px hsla(175, 24%, 18%, 0.04), 0 6px 18px -6px hsla(175, 32%, 22%, 0.08);
+    --shadow-card-hover: 0 2px 6px hsla(175, 26%, 18%, 0.06), 0 12px 28px -8px hsla(175, 38%, 26%, 0.13);
+
+    --sidebar-background: 175 12% 99%;
+    --sidebar-foreground: 175 18% 28%;
     --sidebar-primary: 175 77% 26%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 175 48% 90%;
-    --sidebar-accent-foreground: 175 78% 19%;
-    --sidebar-border: 214 22% 81%;
+    --sidebar-accent: 175 48% 93%;
+    --sidebar-accent-foreground: 175 78% 22%;
+    --sidebar-border: 175 18% 89%;
     --sidebar-ring: 175 77% 26%;
   }
 
   .dark {
-    --background: 222 28% 7%;
-    --foreground: 210 30% 96%;
+    --background: 175 24% 7%;
+    --foreground: 175 18% 96%;
 
-    --surface: 222 22% 13%;
-    --elevated: 222 20% 18%;
+    --surface: 175 20% 11%;
+    --elevated: 175 20% 15%;
 
-    --card: 222 22% 13%;
-    --card-foreground: 210 30% 96%;
+    --card: 175 20% 11%;
+    --card-foreground: 175 18% 96%;
 
-    --popover: 222 22% 15%;
-    --popover-foreground: 210 30% 96%;
+    --popover: 175 20% 13%;
+    --popover-foreground: 175 18% 96%;
 
     --primary: 173 66% 50%;
     --primary-foreground: 222 47% 9%;
 
-    --secondary: 222 19% 19%;
-    --secondary-foreground: 210 26% 94%;
+    --secondary: 175 20% 16%;
+    --secondary-foreground: 175 18% 93%;
 
-    --muted: 222 19% 18%;
-    --muted-foreground: 215 18% 70%;
+    --muted: 175 20% 15%;
+    --muted-foreground: 175 14% 68%;
 
     --accent: 173 36% 19%;
-    --accent-foreground: 173 76% 78%;
+    --accent-foreground: 173 76% 82%;
 
     --destructive: 348 82% 62%;
     --destructive-foreground: 0 0% 100%;
@@ -87,17 +90,20 @@
     --warning: 38 92% 55%;
     --warning-foreground: 222 47% 9%;
 
-    --border: 218 18% 25%;
-    --input: 218 18% 27%;
+    --border: 175 16% 22%;
+    --input: 175 16% 24%;
     --ring: 173 66% 50%;
 
-    --sidebar-background: 222 26% 10%;
-    --sidebar-foreground: 215 18% 72%;
+    --shadow-card: 0 4px 16px -4px rgba(0, 0, 0, 0.42), 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+    --shadow-card-hover: 0 8px 24px -6px rgba(0, 0, 0, 0.52), 0 16px 38px -12px hsla(173, 60%, 40%, 0.16);
+
+    --sidebar-background: 175 24% 9%;
+    --sidebar-foreground: 175 15% 74%;
     --sidebar-primary: 173 66% 50%;
     --sidebar-primary-foreground: 222 47% 9%;
     --sidebar-accent: 173 36% 19%;
-    --sidebar-accent-foreground: 173 76% 78%;
-    --sidebar-border: 218 18% 22%;
+    --sidebar-accent-foreground: 173 76% 82%;
+    --sidebar-border: 175 16% 19%;
     --sidebar-ring: 173 66% 50%;
   }
 }
@@ -129,6 +135,9 @@
   body {
     @apply bg-background text-foreground font-sans antialiased selection:bg-primary/20 selection:text-foreground overflow-x-hidden;
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    background-image:
+      radial-gradient(ellipse 80% 45% at 50% -12%, hsl(var(--primary) / 0.06), transparent 70%);
+    background-attachment: fixed;
   }
 
   #lovable-badge {
@@ -183,7 +192,21 @@
   }
 
   .card-elevated {
-    @apply bg-card border border-border rounded-2xl shadow-[0_2px_6px_-1px_rgba(15,23,42,0.06),0_10px_28px_-14px_rgba(15,23,42,0.14)] dark:shadow-[0_4px_20px_-8px_rgba(0,0,0,0.5)];
+    @apply bg-card border border-border/80 rounded-2xl transition-shadow duration-200;
+    box-shadow: var(--shadow-card);
+  }
+
+  .card-elevated-hover {
+    @apply bg-card border border-border/80 rounded-2xl transition-all duration-200;
+    box-shadow: var(--shadow-card);
+  }
+
+  .card-elevated-hover:hover {
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  .shadow-soft {
+    box-shadow: var(--shadow-card);
   }
 
   .focus-ring {

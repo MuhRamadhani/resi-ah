@@ -13,6 +13,7 @@ import { ocrCanvas, terminateWorkers } from "@/lib/video-ocr/merchantOcr";
 import { parseMutationsFromLines, dedupMutations, shiftTimeHours, type ParsedMutation } from "@/lib/video-ocr/mutationParser";
 import ThemeToggle from "@/components/ThemeToggle";
 import FullscreenToggle from "@/components/FullscreenToggle";
+import { DatePicker } from "@/components/DatePicker";
 import AdminSidebar from "@/components/AdminSidebar";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import * as XLSX from "xlsx";
@@ -442,27 +443,12 @@ const TransaksiUpload = () => {
               <div className={`grid gap-2 md:gap-4 ${mode === "video" ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-2"}`}>
                 <div>
                   <label className="text-xs block mb-1 text-foreground/85 font-medium">Tanggal Transaksi</label>
-                  <div className="relative">
-                    <svg className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                    <Input
-                      type="date"
-                      value={transactionDate}
-                      onChange={(e) => setTransactionDate(e.target.value)}
-                      disabled={processing}
-                      className="bg-secondary border-border text-foreground text-xs focus:border-primary/60 pl-8 h-9
-                      [&::-webkit-calendar-picker-indicator]:filter
-                      [&::-webkit-calendar-picker-indicator]:invert
-                      [&::-webkit-calendar-picker-indicator]:brightness-100
-                      [&::-webkit-calendar-picker-indicator]:contrast-100
-                      [&::-webkit-calendar-picker-indicator]:cursor-pointer
-                      [&::-webkit-calendar-picker-indicator]:opacity-70
-                      [&::-webkit-calendar-picker-indicator]:hover:opacity-100
-                      [&::-webkit-calendar-picker-indicator]:absolute
-                      [&::-webkit-calendar-picker-indicator]:right-2"
-                    />
-                  </div>
+                  <DatePicker
+                    value={transactionDate}
+                    onChange={setTransactionDate}
+                    disabled={processing}
+                    className="h-9 rounded-lg bg-secondary border-border text-xs"
+                  />
                 </div>
 
                 {/* Zona Waktu & Crop — hanya untuk Video */}

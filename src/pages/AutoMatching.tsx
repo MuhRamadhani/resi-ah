@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import ThemeToggle from "@/components/ThemeToggle";
 import FullscreenToggle from "@/components/FullscreenToggle";
+import { DatePicker } from "@/components/DatePicker";
 import AdminSidebar from "@/components/AdminSidebar";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
@@ -112,7 +113,7 @@ const AutoMatching = () => {
               <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3">
                 <div className="flex-1 sm:min-w-[200px]">
                   <label className="text-xs md:text-sm block mb-2 text-muted-foreground font-medium">Tanggal</label>
-                  <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="bg-secondary border-border text-foreground focus:border-primary/60 h-10 [&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-70 [&::-webkit-calendar-picker-indicator]:cursor-pointer" />
+                  <DatePicker value={date} onChange={setDate} className="h-10 rounded-xl bg-secondary border-border" />
                 </div>
                 <Button onClick={runPreview} disabled={loading} className="w-full sm:w-auto h-10 bg-primary hover:bg-primary/90 text-white text-sm">
                   {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <PlayCircle className="w-4 h-4 mr-2" />}

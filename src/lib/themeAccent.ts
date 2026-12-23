@@ -134,8 +134,11 @@ export function applyThemeAccent(hexInput: string, isDark?: boolean) {
   const { r, g, b } = hexToRgb(hex);
   const { h, s, l } = rgbToHsl(r, g, b);
 
-  // Adjust lightness slightly for crisp readability in both light and dark modes
-  const primaryL = dark ? Math.max(48, Math.min(64, l + 10)) : Math.max(24, Math.min(44, l));
+  // Neutral hexes (e.g. Slate) keep subtle monochrome saturation
+  const isNeutral = s < 16;
+
+  // Adjust lightness for crisp readability in both light and dark modes
+  const primaryL = dark ? Math.max(50, Math.min(64, l + 10)) : Math.max(26, Math.min(44, l));
   const primaryS = Math.min(86, s);
   const primaryRgb = hslToRgb(h, primaryS, primaryL);
   const lum = relativeLuminance(primaryRgb.r, primaryRgb.g, primaryRgb.b);
@@ -143,8 +146,19 @@ export function applyThemeAccent(hexInput: string, isDark?: boolean) {
   const primaryStr = `${h} ${primaryS}% ${primaryL}%`;
   const primaryFg = lum > 0.48 ? "222 47% 11%" : "0 0% 100%";
 
-  const accentStr = dark ? `${h} ${Math.min(42, Math.max(20, primaryS - 24))}% 20%` : `${h} ${Math.min(58, Math.max(24, primaryS))}% 91%`;
-  const accentFg = dark ? `${h} ${Math.min(85, Math.max(40, primaryS))}% 82%` : `${h} ${Math.min(82, Math.max(30, primaryS))}% 20%`;
+  const accentStr = dark
+    ? `${h} ${isNeutral ? 14 : Math.min(42, Math.max(22, primaryS - 22))}% 19%`
+    : `${h} ${isNeutral ? 18 : Math.min(54, Math.max(28, primaryS - 8))}% 93%`;
+  const accentFg = dark
+    ? `${h} ${isNeutral ? 22 : Math.min(85, Math.max(48, primaryS))}% 84%`
+    : `${h} ${isNeutral ? 30 : Math.min(80, Math.max(36, primaryS))}% 22%`;
+
+  // Harmonized full-theme surface palette
+  const lightBgSat = isNeutral ? 14 : Math.min(28, Math.max(16, Math.round(s * 0.34)));
+  const lightBorderSat = isNeutral ? 14 : Math.min(24, Math.max(14, Math.round(s * 0.28)));
+
+  const darkBgSat = isNeutral ? 14 : Math.min(28, Math.max(18, Math.round(s * 0.34)));
+  const darkSurfaceSat = isNeutral ? 14 : Math.min(24, Math.max(14, Math.round(s * 0.28)));
 
   const root = document.documentElement.style;
   root.setProperty("--primary", primaryStr);
@@ -157,6 +171,60 @@ export function applyThemeAccent(hexInput: string, isDark?: boolean) {
   root.setProperty("--sidebar-accent", accentStr);
   root.setProperty("--sidebar-accent-foreground", accentFg);
   root.setProperty("--sidebar-ring", primaryStr);
+
+  if (dark) {
+    root.setProperty("--background", `${h} ${darkBgSat}% 7%`);
+    root.setProperty("--foreground", `${h} 18% 96%`);
+    root.setProperty("--surface", `${h} ${darkSurfaceSat}% 11%`);
+    root.setProperty("--card", `${h} ${darkSurfaceSat}% 11%`);
+    root.setProperty("--card-foreground", `${h} 18% 96%`);
+    root.setProperty("--popover", `${h} ${darkSurfaceSat}% 13%`);
+    root.setProperty("--popover-foreground", `${h} 18% 96%`);
+    root.setProperty("--elevated", `${h} ${darkSurfaceSat}% 15%`);
+    root.setProperty("--secondary", `${h} ${darkSurfaceSat}% 16%`);
+    root.setProperty("--secondary-foreground", `${h} 18% 93%`);
+    root.setProperty("--muted", `${h} ${darkSurfaceSat}% 15%`);
+    root.setProperty("--muted-foreground", `${h} 14% 68%`);
+    root.setProperty("--border", `${h} ${Math.max(10, darkSurfaceSat - 4)}% 22%`);
+    root.setProperty("--input", `${h} ${Math.max(10, darkSurfaceSat - 4)}% 24%`);
+    root.setProperty("--sidebar-background", `${h} ${darkBgSat}% 9%`);
+    root.setProperty("--sidebar-foreground", `${h} 15% 74%`);
+    root.setProperty("--sidebar-border", `${h} ${Math.max(10, darkSurfaceSat - 4)}% 19%`);
+    root.setProperty(
+      "--shadow-card",
+      "0 4px 16px -4px rgba(0, 0, 0, 0.42), 0 12px 32px -12px rgba(0, 0, 0, 0.55)"
+    );
+    root.setProperty(
+      "--shadow-card-hover",
+      `0 8px 24px -6px rgba(0, 0, 0, 0.52), 0 16px 38px -12px hsla(${h}, ${Math.min(60, primaryS)}%, 40%, 0.16)`
+    );
+  } else {
+    root.setProperty("--background", `${h} ${lightBgSat}% 97%`);
+    root.setProperty("--foreground", `${h} 28% 12%`);
+    root.setProperty("--surface", "0 0% 100%");
+    root.setProperty("--card", "0 0% 100%");
+    root.setProperty("--card-foreground", `${h} 28% 12%`);
+    root.setProperty("--popover", "0 0% 100%");
+    root.setProperty("--popover-foreground", `${h} 28% 12%`);
+    root.setProperty("--elevated", `${h} ${Math.max(12, lightBgSat)}% 95%`);
+    root.setProperty("--secondary", `${h} ${Math.max(12, lightBgSat - 2)}% 95%`);
+    root.setProperty("--secondary-foreground", `${h} 28% 16%`);
+    root.setProperty("--muted", `${h} ${Math.max(10, lightBgSat - 4)}% 95%`);
+    root.setProperty("--muted-foreground", `${h} 14% 38%`);
+    root.setProperty("--border", `${h} ${lightBorderSat}% 88%`);
+    root.setProperty("--input", `${h} ${lightBorderSat}% 86%`);
+    root.setProperty("--sidebar-background", `${h} ${Math.max(8, lightBgSat - 8)}% 99%`);
+    root.setProperty("--sidebar-foreground", `${h} 18% 28%`);
+    root.setProperty("--sidebar-border", `${h} ${lightBorderSat}% 89%`);
+    root.setProperty(
+      "--shadow-card",
+      `0 1px 2px hsla(${h}, 24%, 18%, 0.04), 0 6px 18px -6px hsla(${h}, 32%, 22%, 0.08)`
+    );
+    root.setProperty(
+      "--shadow-card-hover",
+      `0 2px 6px hsla(${h}, 26%, 18%, 0.06), 0 12px 28px -8px hsla(${h}, 38%, 26%, 0.13)`
+    );
+  }
 
   // Sync browser theme-color meta tag
   const meta = document.querySelector('meta[name="theme-color"]');

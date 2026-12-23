@@ -77,7 +77,7 @@ export default function ThemeCustomizer() {
         <div className="flex items-center justify-between mb-3">
           <div>
             <h3 className="text-xs font-bold text-foreground">Warna Tema</h3>
-            <p className="text-[11px] text-muted-foreground">Berlaku di semua halaman</p>
+            <p className="text-[11px] text-muted-foreground">Mengubah tombol, latar &amp; aksen</p>
           </div>
           {accent !== DEFAULT_THEME_ACCENT && (
             <Button

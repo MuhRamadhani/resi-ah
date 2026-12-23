@@ -31,6 +31,7 @@ import AdminSidebar from "@/components/AdminSidebar";
 import ThemeToggle from "@/components/ThemeToggle";
 import ThemeCustomizer from "@/components/ThemeCustomizer";
 import FullscreenToggle from "@/components/FullscreenToggle";
+import { DatePicker } from "@/components/DatePicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -82,6 +83,7 @@ interface GroupedMatch {
   key: string;
   nama: string;
   nomorHp: string;
+  groupName: string;
   nominal: number;
   receipts: PendingReceipt[];
   jamResiList: string[];
@@ -286,6 +288,10 @@ export default function CocokkanPending() {
 
       if (existing) {
         existing.receipts.push(r);
+        if (existing.groupName === "-") {
+          const gName = getGroupName(r);
+          if (gName !== "-") existing.groupName = gName;
+        }
         if (jam && !existing.jamResiList.includes(jam)) {
           existing.jamResiList.push(jam);
         }
@@ -300,6 +306,7 @@ export default function CocokkanPending() {
           key,
           nama: cleanName,
           nomorHp: r.nomor_hp || "",
+          groupName: getGroupName(r),
           nominal: nom,
           receipts: [r],
           jamResiList: jam ? [jam] : [],
@@ -341,6 +348,7 @@ export default function CocokkanPending() {
       if (!q) return true;
       return (
         g.nama.toLowerCase().includes(q) ||
+        g.groupName.toLowerCase().includes(q) ||
         g.nomorHp.toLowerCase().includes(q) ||
         g.jamResiList.some((j) => j.includes(q)) ||
         g.txTimes.some((t) => t.includes(q)) ||
@@ -468,6 +476,7 @@ export default function CocokkanPending() {
     const payload = {
       rows: source.map((g) => ({
         nama: g.nama,
+        groupName: g.groupName,
         count: g.receipts.length,
         nominal: g.nominal,
         jamResi: g.jamResiList.length > 0 ? g.jamResiList.join(", ") : "-",
@@ -651,11 +660,11 @@ export default function CocokkanPending() {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <Input
-              type="date"
+            <DatePicker
               value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="h-9 w-40 rounded-xl bg-secondary/60 border-border text-xs tabular-nums dark:[&::-webkit-calendar-picker-indicator]:invert"
+              onChange={setDate}
+              align="end"
+              className="h-9 w-[156px] text-xs"
             />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -692,11 +701,11 @@ export default function CocokkanPending() {
         <main className="p-3.5 pb-28 lg:p-6 lg:pb-8 space-y-4 max-w-[1440px] w-full mx-auto">
           {/* Mobile date + quick actions */}
           <div className="flex lg:hidden items-center gap-2">
-            <Input
-              type="date"
+            <DatePicker
               value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="h-10 flex-1 rounded-xl bg-card border-border text-xs tabular-nums dark:[&::-webkit-calendar-picker-indicator]:invert"
+              onChange={setDate}
+              align="start"
+              className="h-10 flex-1 bg-card text-xs"
             />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -791,7 +800,7 @@ export default function CocokkanPending() {
                   <Input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Cari nama, nominal, HP, atau jam..."
+                    placeholder="Cari nama, group, nominal, HP, atau jam..."
                     className="pl-9 pr-8 h-10 rounded-xl bg-secondary/60 border-border text-sm"
                   />
                   {search && (
@@ -884,6 +893,7 @@ export default function CocokkanPending() {
                     <TableHeader>
                       <TableRow className="border-b border-border bg-secondary/45 hover:bg-secondary/45">
                         <TableHead className="text-xs font-bold text-foreground">Nama</TableHead>
+                        <TableHead className="text-xs font-bold text-foreground">Group</TableHead>
                         <TableHead className="text-xs font-bold text-foreground">Nominal</TableHead>
                         <TableHead className="text-xs font-bold text-foreground">Jam Resi</TableHead>
                         <TableHead className="text-xs font-bold text-foreground">Jam Transaksi Masuk</TableHead>
@@ -901,7 +911,7 @@ export default function CocokkanPending() {
                           >
                             <TableCell className="align-middle">
                               <div className="flex items-center gap-2 min-w-0">
-                                <span className="font-semibold text-sm text-foreground truncate max-w-[240px]">
+                                <span className="font-semibold text-sm text-foreground truncate max-w-[220px]">
                                   {g.nama}
                                 </span>
                                 {g.receipts.length > 1 && (
@@ -914,6 +924,15 @@ export default function CocokkanPending() {
                                 <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
                                   {g.nomorHp}
                                 </p>
+                              )}
+                            </TableCell>
+                            <TableCell className="align-middle whitespace-nowrap">
+                              {g.groupName !== "-" ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-semibold bg-secondary/80 text-foreground border border-border max-w-[140px] truncate">
+                                  {g.groupName}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">-</span>
                               )}
                             </TableCell>
                             <TableCell className="align-middle font-mono text-sm font-bold text-foreground tabular-nums whitespace-nowrap">
@@ -1033,11 +1052,18 @@ export default function CocokkanPending() {
                               </Badge>
                             )}
                           </div>
-                          {g.nomorHp && (
-                            <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
-                              {g.nomorHp}
-                            </p>
-                          )}
+                          <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                            {g.groupName !== "-" && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold bg-secondary text-foreground border border-border">
+                                {g.groupName}
+                              </span>
+                            )}
+                            {g.nomorHp && (
+                              <span className="text-[11px] font-mono text-muted-foreground">
+                                {g.nomorHp}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div className="text-right shrink-0">
                           <p className="font-mono text-sm font-bold text-foreground tabular-nums">

@@ -6,20 +6,42 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Trash2, RefreshCw, HardDrive, Search, Menu, BarChart2, Eye, X, Database, Cloud } from "lucide-react";
-import { motion } from "framer-motion";
+import {
+  Loader2,
+  Trash2,
+  RefreshCw,
+  HardDrive,
+  Search,
+  BarChart2,
+  Eye,
+  X,
+  Database,
+  Cloud,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  FileImage,
+  Calendar,
+} from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import AdminSidebar from "@/components/AdminSidebar";
 import ThemeToggle from "@/components/ThemeToggle";
+import ThemeCustomizer from "@/components/ThemeCustomizer";
 import FullscreenToggle from "@/components/FullscreenToggle";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { MOTION_SPRING } from "@/components/MotionPrimitives";
 
-/** File dari DB (receipts table) */
 interface FileRow {
   id: string;
   image_url: string;
@@ -28,7 +50,6 @@ interface FileRow {
   created_at: string;
 }
 
-/** File dari R2 langsung (orphan + semua) */
 interface R2FileRow {
   name: string;
   size: number;
@@ -52,7 +73,7 @@ const fmtBytes = (n: number) => {
 const fmtDate = (d: Date) =>
   d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
 
-type Tab = "db" | "r2";
+type Tab = "r2" | "db";
 
 const StorageManager = () => {
   const navigate = useNavigate();
@@ -60,35 +81,37 @@ const StorageManager = () => {
 
   const [tab, setTab] = useState<Tab>("r2");
 
-  // ── DB tab state ──
+  // DB tab state
   const [files, setFiles] = useState<FileRow[]>([]);
   const [loadingDb, setLoadingDb] = useState(false);
   const [deletingDb, setDeletingDb] = useState(false);
   const [search, setSearch] = useState("");
 
-  // ── R2 tab state ──
+  // R2 tab state
   const [r2Files, setR2Files] = useState<R2FileRow[]>([]);
   const [loadingR2, setLoadingR2] = useState(false);
   const [deletingR2, setDeletingR2] = useState(false);
   const [deleteProgress, setDeleteProgress] = useState<{ done: number; total: number } | null>(null);
   const [r2Search, setR2Search] = useState("");
+  const [r2Filter, setR2Filter] = useState<"all" | "linked" | "orphan">("all");
   const [selectedR2, setSelectedR2] = useState<Set<string>>(new Set());
 
-  // ── Preview ──
+  // Preview modal
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
-  /* ── Auth ── */
   useEffect(() => {
     (async () => {
       const { data } = await supabase.auth.getSession();
-      if (!data.session) { navigate("/admin/login"); return; }
+      if (!data.session) {
+        navigate("/admin/login");
+        return;
+      }
       fetchR2Files();
       fetchDbFiles();
     })();
-    // eslint-disable-next-line
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ── Fetch DB ── */
   const fetchDbFiles = async () => {
     setLoadingDb(true);
     try {
@@ -100,40 +123,42 @@ const StorageManager = () => {
         .order("created_at", { ascending: false });
       if (error) throw error;
       setFiles((data || []) as FileRow[]);
-    } catch (e: any) {
-      toast({ title: "Gagal memuat DB", description: e.message, variant: "destructive" });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Terjadi kesalahan";
+      toast({ title: "Gagal memuat DB", description: message, variant: "destructive" });
     }
     setLoadingDb(false);
   };
 
-  /* ── Fetch R2 langsung ── */
   const fetchR2Files = async () => {
     setLoadingR2(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       const token = session?.access_token;
-      const SUPABASE_URL = (supabase as any).supabaseUrl as string;
+      const SUPABASE_URL = (supabase as unknown as { supabaseUrl: string }).supabaseUrl;
       const res = await fetch(`${SUPABASE_URL}/functions/v1/r2-list`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setR2Files(json.files || []);
-    } catch (e: any) {
-      toast({ title: "Gagal memuat R2", description: e.message, variant: "destructive" });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Terjadi kesalahan";
+      toast({ title: "Gagal memuat R2", description: message, variant: "destructive" });
     }
     setLoadingR2(false);
   };
 
-  /* ── DB stats ── */
-  const approvedFiles = useMemo(() => files.filter(f => f.status === "Approved"), [files]);
-  const pendingFiles  = useMemo(() => files.filter(f => f.status === "Pending"),  [files]);
-  const filteredDb    = useMemo(() => {
+  // DB stats
+  const approvedFiles = useMemo(() => files.filter((f) => f.status === "Approved"), [files]);
+  const pendingFiles = useMemo(() => files.filter((f) => f.status === "Pending"), [files]);
+  const filteredDb = useMemo(() => {
     if (!search.trim()) return files;
     const q = search.toLowerCase();
-    return files.filter(f =>
-      f.nomor_hp?.toLowerCase().includes(q) ||
-      f.image_url?.toLowerCase().includes(q)
+    return files.filter(
+      (f) => f.nomor_hp?.toLowerCase().includes(q) || f.image_url?.toLowerCase().includes(q)
     );
   }, [files, search]);
 
@@ -142,7 +167,7 @@ const StorageManager = () => {
     for (const f of files) {
       const dateKey = f.created_at ? f.created_at.slice(0, 10) : "unknown";
       if (!map.has(dateKey)) {
-        const d = f.created_at ? new Date(f.created_at) : new Date();
+        const d = f.created_at ? new Date(`${dateKey}T00:00:00+07:00`) : new Date();
         map.set(dateKey, { date: dateKey, label: fmtDate(d), count: 0, ids: [], urls: [] });
       }
       const stat = map.get(dateKey)!;
@@ -153,16 +178,7 @@ const StorageManager = () => {
     return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
   }, [files]);
 
-  /* ── R2 stats ── */
-  const filteredR2 = useMemo(() => {
-    if (!r2Search.trim()) return r2Files;
-    const q = r2Search.toLowerCase();
-    return r2Files.filter(f => f.name.toLowerCase().includes(q));
-  }, [r2Files, r2Search]);
-
-  const totalR2Size = useMemo(() => r2Files.reduce((s, f) => s + f.size, 0), [r2Files]);
-
-  // Set nama file yang ada di DB (untuk highlight orphan)
+  // Set of filenames present in DB
   const dbFileNames = useMemo(() => {
     const s = new Set<string>();
     for (const f of files) {
@@ -172,13 +188,32 @@ const StorageManager = () => {
         const name = u.pathname.replace(/^\/+/, "").split("/").pop() || "";
         if (name) s.add(name);
       } catch {
-        // ignore
+        // ignore invalid URL
       }
     }
     return s;
   }, [files]);
 
-  /* ── DB Delete helpers ── */
+  // R2 stats
+  const totalR2Size = useMemo(() => r2Files.reduce((s, f) => s + f.size, 0), [r2Files]);
+  const linkedR2Files = useMemo(
+    () => r2Files.filter((f) => dbFileNames.has(f.name)),
+    [r2Files, dbFileNames]
+  );
+  const orphanR2Files = useMemo(
+    () => r2Files.filter((f) => !dbFileNames.has(f.name)),
+    [r2Files, dbFileNames]
+  );
+
+  const filteredR2 = useMemo(() => {
+    let base = r2Files;
+    if (r2Filter === "linked") base = linkedR2Files;
+    else if (r2Filter === "orphan") base = orphanR2Files;
+    if (!r2Search.trim()) return base;
+    const q = r2Search.toLowerCase();
+    return base.filter((f) => f.name.toLowerCase().includes(q));
+  }, [r2Files, linkedR2Files, orphanR2Files, r2Filter, r2Search]);
+
   const deleteDbFiles = async (ids: string[], urls: string[], label: string) => {
     if (urls.length === 0) return;
     setDeletingDb(true);
@@ -189,26 +224,27 @@ const StorageManager = () => {
       for (let i = 0; i < ids.length; i += 500) {
         await supabase.from("receipts").update({ image_url: "" }).in("id", ids.slice(i, i + 500));
       }
-      toast({ title: `${urls.length} gambar ${label} dihapus 🗑️` });
+      toast({ title: `${urls.length} gambar ${label} berhasil dihapus` });
       fetchDbFiles();
       fetchR2Files();
-    } catch (e: any) {
-      toast({ title: "Gagal hapus", description: e.message, variant: "destructive" });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Terjadi kesalahan";
+      toast({ title: "Gagal hapus", description: message, variant: "destructive" });
     }
     setDeletingDb(false);
   };
 
-  /* ── R2 Delete helpers ── */
   const deleteR2ByNames = async (names: string[], label: string) => {
     if (names.length === 0) return;
     setDeletingR2(true);
     setDeleteProgress({ done: 0, total: names.length });
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       const token = session?.access_token;
-      const SUPABASE_URL = (supabase as any).supabaseUrl as string;
+      const SUPABASE_URL = (supabase as unknown as { supabaseUrl: string }).supabaseUrl;
 
-      // Kirim per-batch 10 file, update progress tiap batch selesai
       const BATCH = 10;
       let totalDeleted = 0;
       for (let i = 0; i < names.length; i += BATCH) {
@@ -227,631 +263,880 @@ const StorageManager = () => {
         setDeleteProgress({ done: Math.min(i + BATCH, names.length), total: names.length });
       }
 
-      toast({ title: `${totalDeleted} file R2 ${label} dihapus 🗑️` });
+      toast({ title: `${totalDeleted} file R2 ${label} berhasil dihapus` });
       setSelectedR2(new Set());
       fetchR2Files();
-    } catch (e: any) {
-      toast({ title: "Gagal hapus R2", description: e.message, variant: "destructive" });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Terjadi kesalahan";
+      toast({ title: "Gagal hapus R2", description: message, variant: "destructive" });
     }
     setDeletingR2(false);
     setDeleteProgress(null);
   };
 
   const toggleSelectR2 = useCallback((name: string) => {
-    setSelectedR2(prev => {
+    setSelectedR2((prev) => {
       const next = new Set(prev);
-      if (next.has(name)) next.delete(name); else next.add(name);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
       return next;
     });
   }, []);
 
   const selectAllFilteredR2 = () => {
-    setSelectedR2(new Set(filteredR2.map(f => f.name)));
+    setSelectedR2(new Set(filteredR2.map((f) => f.name)));
   };
 
   const clearSelectionR2 = () => setSelectedR2(new Set());
+
+  const allFilteredSelected =
+    filteredR2.length > 0 && filteredR2.every((f) => selectedR2.has(f.name));
 
   return (
     <div className="min-h-screen bg-background flex overflow-x-hidden">
       <AdminSidebar variant="desktop" />
 
-      <div className="flex-1 lg:ml-56 flex flex-col min-h-screen min-w-0 overflow-x-hidden">
-
-        {/* Mobile header (unified style — menu is in bottom dock) */}
-        <header className="sticky top-0 z-20 bg-card/90 backdrop-blur-lg border-b border-border/80 px-4 h-14 flex items-center justify-between gap-3 lg:hidden">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-sm shadow-primary/20">
+      <div className="flex-1 lg:ml-56 flex flex-col min-h-screen min-w-0">
+        {/* Unified sticky header */}
+        <header className="sticky top-0 z-20 bg-card/85 backdrop-blur-lg border-b border-border/80">
+          <div className="px-4 py-3 md:px-6 md:py-3.5 flex items-center gap-3">
+            <div className="w-9 h-9 md:w-10 md:h-10 rounded-xl bg-primary/10 text-primary border border-primary/15 flex items-center justify-center shrink-0">
               <HardDrive className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
-              <h1 className="text-[15px] font-bold text-foreground truncate leading-tight">Storage</h1>
-              <p className="text-[11px] text-muted-foreground truncate leading-tight mt-0.5">Cloudflare R2 &amp; Database</p>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-[15px] md:text-lg font-bold text-foreground tracking-tight truncate">
+                Storage
+              </h1>
+              <p className="text-[11px] md:text-xs text-muted-foreground truncate">
+                Kelola gambar resi di Cloudflare R2 &amp; Database
+              </p>
             </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => { fetchR2Files(); fetchDbFiles(); }}
-              disabled={loadingR2 || loadingDb}
-              aria-label="Refresh"
-              className="w-9 h-9 rounded-xl border-border bg-secondary/75 hover:bg-secondary text-foreground"
-            >
-              <RefreshCw className={`w-4 h-4 ${(loadingR2 || loadingDb) ? "animate-spin" : ""}`} />
-            </Button>
-            <FullscreenToggle />
-            <ThemeToggle />
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  fetchR2Files();
+                  fetchDbFiles();
+                }}
+                disabled={loadingR2 || loadingDb}
+                className="h-9 rounded-xl border-border bg-secondary/60 hover:bg-secondary text-foreground gap-1.5 px-2.5 sm:px-3"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingR2 || loadingDb ? "animate-spin" : ""}`} />
+                <span className="hidden sm:inline text-xs font-medium">Refresh</span>
+              </Button>
+              <ThemeCustomizer />
+              <FullscreenToggle />
+              <div className="lg:hidden">
+                <ThemeToggle />
+              </div>
+            </div>
           </div>
         </header>
 
-        <main className="flex-1 p-3.5 pb-24 md:p-6 md:pb-6 w-full min-w-0">
-
-          {/* Desktop header */}
-          <div className="hidden lg:flex items-center gap-3 mb-5">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center border border-primary/15">
-              <HardDrive className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-foreground tracking-tight">Storage</h1>
-              <p className="text-xs text-muted-foreground">Kelola gambar resi di Cloudflare R2 &amp; Database</p>
-            </div>
-            <div className="ml-auto flex gap-2">
-              <Button size="sm" variant="outline"
-                onClick={() => { fetchR2Files(); fetchDbFiles(); }}
-                disabled={loadingR2 || loadingDb}
-                className="h-9 rounded-xl border-border bg-card hover:bg-secondary text-foreground gap-1.5">
-                <RefreshCw className={`w-3.5 h-3.5 ${(loadingR2 || loadingDb) ? "animate-spin" : ""}`} />
-                Refresh
-              </Button>
-            </div>
-          </div>
-
-          {/* Animated Tabs */}
-          <div className="flex gap-1 mb-5 bg-secondary/80 p-1 rounded-xl border border-border w-fit">
-            {([
-              { id: "r2" as const, label: "R2 Files", count: r2Files.length, Icon: Cloud },
-              { id: "db" as const, label: "DB Records", count: files.length, Icon: Database },
-            ]).map(({ id, label, count, Icon }) => {
-              const active = tab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setTab(id)}
-                  className={`relative flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    active ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="storage-active-tab-pill"
-                      transition={MOTION_SPRING}
-                      className="absolute inset-0 rounded-lg bg-primary shadow-sm"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <Icon className="relative z-10 w-3.5 h-3.5" />
-                  <span className="relative z-10">{label}</span>
-                  <span className={`relative z-10 font-mono text-[10px] tabular-nums px-1.5 py-0.5 rounded-md ${
-                    active ? "bg-white/20 text-white" : "bg-card text-muted-foreground"
-                  }`}>
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* ══════════════ TAB R2 ══════════════ */}
-          {tab === "r2" && (
-            <div className="flex flex-col xl:flex-row gap-4 items-stretch xl:items-start w-full min-w-0">
-
-              {/* KIRI: File list R2 */}
-              <div className="w-full flex-1 min-w-0 space-y-3 order-last xl:order-first">
-
-                <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
-                  <CardContent className="p-3 md:p-4 space-y-3">
-                    {/* Stats */}
-                    <div className="flex flex-wrap gap-2">
-                      <span className="text-xs px-2.5 py-1 rounded-full bg-secondary/70 border border-border text-foreground/85">
-                        Total R2: <span className="text-foreground font-semibold">{r2Files.length}</span> file
-                      </span>
-                      <span className="text-xs px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary">
-                        Ukuran: <span className="font-semibold">{fmtBytes(totalR2Size)}</span>
-                      </span>
-                      {selectedR2.size > 0 && (
-                        <span className="text-xs px-2.5 py-1 rounded-full bg-orange-500/10 border border-orange-500/20 text-orange-700 dark:text-orange-300">
-                          Dipilih: <span className="font-semibold">{selectedR2.size}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Search + select tools */}
-                    <div className="flex gap-2">
-                      <div className="relative flex-1">
-                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/80" />
-                        <Input
-                          value={r2Search} onChange={(e) => setR2Search(e.target.value)}
-                          placeholder="Cari nama file..."
-                          className="pl-8 h-9 text-xs bg-secondary border-border text-foreground placeholder:text-muted-foreground/70"
-                        />
-                      </div>
-                      <Button size="sm" variant="ghost"
-                        onClick={selectedR2.size > 0 ? clearSelectionR2 : selectAllFilteredR2}
-                        className="h-9 text-xs text-muted-foreground hover:text-foreground border border-border px-3">
-                        {selectedR2.size > 0 ? "Batal Pilih" : "Pilih Semua"}
-                      </Button>
-                    </div>
-
-                    {/* Action buttons + progress bar */}
-                    <div className="space-y-2">
-                      {/* Progress bar — tampil saat deleting */}
-                      {deleteProgress && (
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-[11px] text-muted-foreground">
-                            <span>Menghapus file...</span>
-                            <span className="font-semibold text-foreground">
-                              {Math.round((deleteProgress.done / deleteProgress.total) * 100)}%
-                              &nbsp;({deleteProgress.done}/{deleteProgress.total})
-                            </span>
-                          </div>
-                          <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-primary to-rose-500 transition-all duration-300"
-                              style={{ width: `${(deleteProgress.done / deleteProgress.total) * 100}%` }}
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-2 gap-2">
-                        {/* Hapus Terpilih */}
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button size="sm" disabled={deletingR2 || selectedR2.size === 0}
-                              className="h-9 gap-1.5 text-xs bg-orange-700/80 hover:bg-orange-700 text-white w-full">
-                              {deletingR2 ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : <Trash2 className="w-3 h-3 shrink-0" />}
-                              <span className="truncate">Hapus Terpilih ({selectedR2.size})</span>
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle className="text-foreground">Hapus {selectedR2.size} file terpilih?</AlertDialogTitle>
-                              <AlertDialogDescription className="text-muted-foreground">
-                                File akan dihapus permanen dari R2. Tindakan ini tidak bisa dibatalkan.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Batal</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => deleteR2ByNames([...selectedR2], "terpilih")} className="bg-orange-600 text-white hover:bg-orange-700">Hapus</AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-
-                        {/* Hapus Semua R2 */}
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button size="sm" disabled={deletingR2 || r2Files.length === 0}
-                              className="h-9 gap-1.5 text-xs bg-red-700/80 hover:bg-red-700 text-white w-full">
-                              {deletingR2 ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : <Trash2 className="w-3 h-3 shrink-0" />}
-                              <span className="truncate">Hapus Semua ({r2Files.length})</span>
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle className="text-foreground">Hapus SEMUA {r2Files.length} file R2?</AlertDialogTitle>
-                              <AlertDialogDescription className="text-muted-foreground">
-                                Semua gambar di R2 akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Batal</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => deleteR2ByNames(r2Files.map(f => f.name), "semua")} className="bg-red-600 text-white hover:bg-red-700">Hapus Semua</AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* File list R2 */}
-                <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none overflow-hidden">
-                  <div className="px-4 py-2.5 border-b border-border flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">
-                      {loadingR2 ? "Memuat..." : <><span className="text-foreground font-semibold">{filteredR2.length}</span> file</>}
+        <main className="flex-1 px-3.5 py-4 pb-24 md:px-6 md:py-6 md:pb-8 max-w-[1440px] w-full mx-auto space-y-4 md:space-y-5 min-w-0">
+          {/* Tabs + subtle right info */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex gap-1 bg-card border border-border/80 p-1 rounded-xl shadow-soft">
+              {(
+                [
+                  { id: "r2" as const, label: "R2 Files", count: r2Files.length, Icon: Cloud },
+                  { id: "db" as const, label: "DB Records", count: files.length, Icon: Database },
+                ] as const
+              ).map(({ id, label, count, Icon }) => {
+                const active = tab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setTab(id)}
+                    className={`relative flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      active ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="storage-active-tab-pill"
+                        transition={MOTION_SPRING}
+                        className="absolute inset-0 rounded-lg bg-primary shadow-sm"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <Icon className="relative z-10 w-3.5 h-3.5" />
+                    <span className="relative z-10">{label}</span>
+                    <span
+                      className={`relative z-10 font-mono text-[10px] tabular-nums px-1.5 py-0.5 rounded-md ${
+                        active ? "bg-white/20 text-white" : "bg-secondary text-muted-foreground"
+                      }`}
+                    >
+                      {count}
                     </span>
-                    <span className="text-[10px] text-muted-foreground/70">Centang = pilih untuk hapus</span>
-                  </div>
+                  </button>
+                );
+              })}
+            </div>
 
-                  {loadingR2 ? (
-                    <div className="flex items-center justify-center py-16">
-                      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-                    </div>
-                  ) : filteredR2.length === 0 ? (
-                    <div className="text-center py-16 text-muted-foreground/80 text-sm">Tidak ada file ditemukan</div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b border-border">
-                            <th className="px-3 py-3 w-8"></th>
-                            {["Nama File", "Ukuran", "Terakhir Diubah", ""].map((h) => (
-                              <th key={h} className="px-4 py-3 text-left text-xs font-medium text-muted-foreground/80">{h}</th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                          {filteredR2.map((f) => {
-                            const isOrphan = !dbFileNames.has(f.name);
-                            const isSelected = selectedR2.has(f.name);
-                            return (
-                              <tr
-                                key={f.name}
-                                className={`hover:bg-secondary/50 transition-colors cursor-pointer ${isSelected ? "bg-orange-500/5" : ""}`}
-                                onClick={() => toggleSelectR2(f.name)}
-                              >
-                                <td className="px-3 py-2.5">
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={() => {}}
-                                    className="w-3.5 h-3.5 accent-orange-500"
-                                    onClick={e => e.stopPropagation()}
-                                  />
-                                </td>
-                                <td className="px-4 py-2.5 max-w-[200px]">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="text-foreground font-mono text-xs truncate">{f.name}</span>
-                                    {isOrphan && (
-                                      <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-red-500/10 border border-red-500/20 text-rose-600 dark:text-rose-400">orphan</span>
-                                    )}
-                                  </div>
-                                </td>
-                                <td className="px-4 py-2.5 text-muted-foreground text-xs whitespace-nowrap">{fmtBytes(f.size)}</td>
-                                <td className="px-4 py-2.5 text-muted-foreground text-xs whitespace-nowrap">
-                                  {f.lastModified ? new Date(f.lastModified).toLocaleString("id-ID", {
-                                    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"
-                                  }) : "-"}
-                                </td>
-                                <td className="px-4 py-2.5" onClick={e => e.stopPropagation()}>
-                                  <div className="flex items-center gap-2">
-                                    <button
-                                      onClick={() => setPreviewUrl(
-                                        `${(supabase as any).supabaseUrl}/functions/v1/r2-image?file=${encodeURIComponent(f.name)}`
-                                      )}
-                                      className="p-1.5 rounded bg-secondary/70 hover:bg-secondary border border-border transition-colors"
-                                      title="Preview"
-                                    >
-                                      <Eye className="w-3 h-3 text-muted-foreground" />
-                                    </button>
-                                    <AlertDialog>
-                                      <AlertDialogTrigger asChild>
-                                        <button
-                                          className="p-1.5 rounded bg-red-500/5 hover:bg-red-500/10 border border-red-500/20 transition-colors"
-                                          title="Hapus"
-                                        >
-                                          <Trash2 className="w-3 h-3 text-rose-600 dark:text-rose-400" />
-                                        </button>
-                                      </AlertDialogTrigger>
-                                      <AlertDialogContent>
-                                        <AlertDialogHeader>
-                                          <AlertDialogTitle className="text-foreground">Hapus file ini?</AlertDialogTitle>
-                                          <AlertDialogDescription className="text-muted-foreground">
-                                            <span className="font-mono text-xs text-foreground">{f.name}</span> akan dihapus permanen dari R2.
-                                          </AlertDialogDescription>
-                                        </AlertDialogHeader>
-                                        <AlertDialogFooter>
-                                          <AlertDialogCancel>Batal</AlertDialogCancel>
-                                          <AlertDialogAction
-                                            onClick={() => deleteR2ByNames([f.name], "")}
-                                            className="bg-red-600 text-white hover:bg-red-700"
-                                          >Hapus</AlertDialogAction>
-                                        </AlertDialogFooter>
-                                      </AlertDialogContent>
-                                    </AlertDialog>
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </Card>
+            {tab === "r2" && orphanR2Files.length > 0 && (
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={deletingR2}
+                    className="h-9 rounded-xl border-destructive/30 bg-destructive/5 text-destructive hover:bg-destructive hover:text-destructive-foreground text-xs font-semibold gap-1.5 shadow-soft"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Bersihkan {orphanR2Files.length} Orphan
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent className="bg-card border-border rounded-2xl">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle className="text-foreground">
+                      Hapus semua file orphan?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription className="text-muted-foreground">
+                      {orphanR2Files.length} file R2 yang tidak terhubung ke database akan dihapus permanen.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel className="rounded-xl">Batal</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={() =>
+                        deleteR2ByNames(
+                          orphanR2Files.map((f) => f.name),
+                          "orphan"
+                        )
+                      }
+                      className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    >
+                      Hapus Orphan
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+          </div>
+
+          {/* TAB R2 */}
+          {tab === "r2" && (
+            <div className="space-y-4">
+              {/* Balanced 4 KPI Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+                {[
+                  {
+                    label: "Total File R2",
+                    value: r2Files.length,
+                    color: "text-foreground",
+                    iconBg: "bg-primary/10 text-primary",
+                    Icon: FileImage,
+                  },
+                  {
+                    label: "Total Ukuran",
+                    value: fmtBytes(totalR2Size),
+                    color: "text-primary",
+                    iconBg: "bg-primary/10 text-primary",
+                    Icon: Cloud,
+                  },
+                  {
+                    label: "Terhubung DB",
+                    value: linkedR2Files.length,
+                    color: "text-emerald-600 dark:text-emerald-400",
+                    iconBg: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+                    Icon: CheckCircle2,
+                  },
+                  {
+                    label: "File Orphan",
+                    value: orphanR2Files.length,
+                    color: "text-rose-600 dark:text-rose-400",
+                    iconBg: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+                    Icon: AlertTriangle,
+                  },
+                ].map(({ label, value, color, iconBg, Icon }) => (
+                  <Card key={label} className="card-elevated-hover">
+                    <CardContent className="p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                        <p className={`font-mono text-xl md:text-2xl font-bold tabular-nums mt-1 truncate ${color}`}>
+                          {value}
+                        </p>
+                      </div>
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
+                        <Icon className="w-5 h-5" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
 
-              {/* KANAN: Summary R2 */}
-              <div className="w-full xl:w-72 shrink-0 space-y-3 order-first xl:order-last">
-                <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
-                  <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center">
-                        <Cloud className="w-4 h-4 text-primary" />
-                      </div>
-                      <span className="text-sm font-semibold text-foreground">R2 Summary</span>
-                    </div>
-                    <button onClick={fetchR2Files} disabled={loadingR2}
-                      className="text-muted-foreground/80 hover:text-foreground transition-colors disabled:opacity-40">
-                      <RefreshCw className={`w-3.5 h-3.5 ${loadingR2 ? "animate-spin" : ""}`} />
-                    </button>
+              {/* Animated progress bar when deleting */}
+              <AnimatePresence>
+                {deleteProgress && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                  >
+                    <Card className="card-elevated border-destructive/30">
+                      <CardContent className="p-4 space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-foreground flex items-center gap-2">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-destructive" />
+                            Menghapus file dari R2...
+                          </span>
+                          <span className="font-mono font-bold text-destructive tabular-nums">
+                            {Math.round((deleteProgress.done / deleteProgress.total) * 100)}% ({deleteProgress.done}/{deleteProgress.total})
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-secondary overflow-hidden">
+                          <motion.div
+                            className="h-full rounded-full bg-gradient-to-r from-primary to-destructive"
+                            animate={{ width: `${Math.max(4, (deleteProgress.done / deleteProgress.total) * 100)}%` }}
+                            transition={{ ease: "easeOut", duration: 0.25 }}
+                          />
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Unified Toolbar */}
+              <Card className="card-elevated">
+                <CardContent className="p-3 md:p-4 flex flex-col lg:flex-row lg:items-center gap-3">
+                  {/* Search */}
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                    <Input
+                      value={r2Search}
+                      onChange={(e) => setR2Search(e.target.value)}
+                      placeholder="Cari nama file R2..."
+                      className="pl-9 h-9 text-xs md:text-sm rounded-xl bg-secondary/60 border-border text-foreground"
+                    />
                   </div>
 
-                  <div className="p-4 space-y-3">
-                    {[
-                      { label: "Total File", value: r2Files.length, color: "text-foreground" },
-                      { label: "Total Ukuran", value: fmtBytes(totalR2Size), color: "text-primary" },
-                      { label: "Ada di DB", value: r2Files.filter(f => dbFileNames.has(f.name)).length, color: "text-emerald-600 dark:text-emerald-400" },
-                      { label: "Orphan (tidak di DB)", value: r2Files.filter(f => !dbFileNames.has(f.name)).length, color: "text-rose-600 dark:text-rose-400" },
-                    ].map(({ label, value, color }) => (
-                      <div key={label} className="flex items-center justify-between">
-                        <span className="text-xs text-muted-foreground/80">{label}</span>
-                        <span className={`text-xs font-semibold ${color}`}>{value}</span>
-                      </div>
+                  {/* Filter pills */}
+                  <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-secondary/50 p-1 shrink-0 self-start lg:self-auto">
+                    {(
+                      [
+                        { id: "all", label: "Semua", count: r2Files.length },
+                        { id: "linked", label: "DB", count: linkedR2Files.length },
+                        { id: "orphan", label: "Orphan", count: orphanR2Files.length },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setR2Filter(opt.id)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 ${
+                          r2Filter === opt.id
+                            ? "bg-card text-foreground shadow-sm border border-border/60"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        <span className="font-mono text-[10px] tabular-nums opacity-75">
+                          {opt.count}
+                        </span>
+                      </button>
                     ))}
                   </div>
 
-                  {/* Hapus semua orphan */}
-                  {r2Files.filter(f => !dbFileNames.has(f.name)).length > 0 && (
-                    <div className="px-4 pb-4">
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button size="sm" disabled={deletingR2}
-                            className="w-full h-9 gap-1.5 text-xs bg-red-700/60 hover:bg-red-700 text-white">
-                            <Trash2 className="w-3 h-3" />
-                            Hapus {r2Files.filter(f => !dbFileNames.has(f.name)).length} Orphan
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle className="text-foreground">Hapus semua file orphan?</AlertDialogTitle>
-                            <AlertDialogDescription className="text-muted-foreground">
-                              {r2Files.filter(f => !dbFileNames.has(f.name)).length} file R2 yang tidak terhubung ke DB akan dihapus permanen.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Batal</AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() => deleteR2ByNames(
-                                r2Files.filter(f => !dbFileNames.has(f.name)).map(f => f.name),
-                                "orphan"
-                              )}
-                              className="bg-red-600 text-white hover:bg-red-700"
-                            >Hapus Orphan</AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
-                  )}
-                </Card>
-              </div>
-            </div>
-          )}
+                  {/* Compact right-aligned actions */}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={allFilteredSelected ? clearSelectionR2 : selectAllFilteredR2}
+                      disabled={filteredR2.length === 0}
+                      className="h-9 rounded-xl text-xs font-medium border-border bg-card hover:bg-secondary"
+                    >
+                      {allFilteredSelected ? "Batal Pilih" : "Pilih Semua"}
+                    </Button>
 
-          {/* ══════════════ TAB DB ══════════════ */}
-          {tab === "db" && (
-            <div className="flex flex-col xl:flex-row gap-4 items-stretch xl:items-start w-full min-w-0">
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={deletingR2 || selectedR2.size === 0}
+                          className="h-9 rounded-xl text-xs font-semibold border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-600 hover:text-white gap-1.5"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Hapus Terpilih ({selectedR2.size})
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent className="bg-card border-border rounded-2xl">
+                        <AlertDialogHeader>
+                          <AlertDialogTitle className="text-foreground">
+                            Hapus {selectedR2.size} file terpilih?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription className="text-muted-foreground">
+                            File akan dihapus permanen dari R2. Tindakan ini tidak bisa dibatalkan.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel className="rounded-xl">Batal</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => deleteR2ByNames([...selectedR2], "terpilih")}
+                            className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                          >
+                            Hapus
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
 
-              {/* KIRI: Daftar dari DB */}
-              <div className="w-full flex-1 min-w-0 space-y-3 order-last xl:order-first">
-
-                <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
-                  <CardContent className="p-3 md:p-4 space-y-3">
-                    {/* Stats */}
-                    <div className="flex flex-wrap gap-2">
-                      <span className="text-xs px-2.5 py-1 rounded-full bg-secondary/70 border border-border text-foreground/85">
-                        Total DB: <span className="text-foreground font-semibold">{files.length}</span> resi
-                      </span>
-                      <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300">
-                        Approved: <span className="font-semibold">{approvedFiles.length}</span>
-                      </span>
-                      <span className="text-xs px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300">
-                        Pending: <span className="font-semibold">{pendingFiles.length}</span>
-                      </span>
-                    </div>
-
-                    {/* Search */}
-                    <div className="relative">
-                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/80" />
-                      <Input
-                        value={search} onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Cari nomor HP..."
-                        className="pl-8 h-9 text-xs bg-secondary border-border text-foreground placeholder:text-muted-foreground/70"
-                      />
-                    </div>
-
-                    {/* Action buttons */}
-                    <div className="grid grid-cols-2 gap-2">
-                      {/* Hapus Approved */}
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button size="sm" disabled={deletingDb || approvedFiles.length === 0}
-                            className="h-9 gap-1.5 text-xs bg-green-700/80 hover:bg-green-700 text-white w-full">
-                            {deletingDb ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : <Trash2 className="w-3 h-3 shrink-0" />}
-                            <span className="truncate">Hapus Approved ({approvedFiles.length})</span>
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle className="text-foreground">Hapus gambar Approved?</AlertDialogTitle>
-                            <AlertDialogDescription className="text-muted-foreground">
-                              {approvedFiles.length} gambar resi berstatus <b className="text-emerald-600 dark:text-emerald-400">Approved</b> akan dihapus dari R2.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Batal</AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() => deleteDbFiles(approvedFiles.map(f => f.id), approvedFiles.map(f => f.image_url), "Approved")}
-                              className="bg-green-700 text-white hover:bg-green-800"
-                            >Hapus</AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-
-                      {/* Hapus Semua */}
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button size="sm" disabled={deletingDb || files.length === 0}
-                            className="h-9 gap-1.5 text-xs bg-red-700/80 hover:bg-red-700 text-white w-full">
-                            {deletingDb ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : <Trash2 className="w-3 h-3 shrink-0" />}
-                            <span className="truncate">Hapus Semua ({files.length})</span>
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle className="text-foreground">Hapus SEMUA {files.length} gambar?</AlertDialogTitle>
-                            <AlertDialogDescription className="text-muted-foreground">
-                              Semua gambar di R2 akan dihapus permanen termasuk yang Pending.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Batal</AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() => deleteDbFiles(files.map(f => f.id), files.map(f => f.image_url), "semua")}
-                              className="bg-red-600 text-white hover:bg-red-700"
-                            >Hapus Semua</AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* File list DB */}
-                <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none overflow-hidden">
-                  <div className="px-4 py-2.5 border-b border-border">
-                    <span className="text-xs text-muted-foreground">
-                      {loadingDb ? "Memuat..." : <><span className="text-foreground font-semibold">{filteredDb.length}</span> resi dengan gambar</>}
-                    </span>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={deletingR2 || r2Files.length === 0}
+                          className="h-9 rounded-xl text-xs font-semibold gap-1.5"
+                        >
+                          {deletingR2 ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                          Hapus Semua
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent className="bg-card border-border rounded-2xl">
+                        <AlertDialogHeader>
+                          <AlertDialogTitle className="text-foreground">
+                            Hapus SEMUA {r2Files.length} file R2?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription className="text-muted-foreground">
+                            Semua gambar di R2 akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel className="rounded-xl">Batal</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() =>
+                              deleteR2ByNames(
+                                r2Files.map((f) => f.name),
+                                "semua"
+                              )
+                            }
+                            className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                          >
+                            Hapus Semua
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   </div>
+                </CardContent>
+              </Card>
 
-                  {loadingDb ? (
-                    <div className="flex items-center justify-center py-16">
-                      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-                    </div>
-                  ) : filteredDb.length === 0 ? (
-                    <div className="text-center py-16 text-muted-foreground/80 text-sm">Tidak ada gambar ditemukan</div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b border-border">
-                            {["Nomor HP", "Tanggal", "Status", ""].map((h) => (
-                              <th key={h} className="px-4 py-3 text-left text-xs font-medium text-muted-foreground/80">{h}</th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                          {filteredDb.map((f) => (
-                            <tr key={f.id} className="hover:bg-secondary/50 transition-colors">
-                              <td className="px-4 py-2.5 text-foreground font-mono text-xs">{f.nomor_hp || "-"}</td>
-                              <td className="px-4 py-2.5 text-muted-foreground text-xs">
-                                {f.created_at ? new Date(f.created_at).toLocaleString("id-ID", {
-                                  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"
-                                }) : "-"}
+              {/* R2 File Table */}
+              <Card className="card-elevated overflow-hidden">
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between bg-secondary/35">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {loadingR2 ? (
+                      "Memuat daftar file..."
+                    ) : (
+                      <>
+                        Menampilkan <strong className="text-foreground">{filteredR2.length}</strong> file
+                        {selectedR2.size > 0 && (
+                          <span className="ml-2 text-primary font-semibold">
+                            ({selectedR2.size} dipilih)
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                    Klik baris untuk memilih file
+                  </span>
+                </div>
+
+                {loadingR2 ? (
+                  <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground text-sm">
+                    <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                    <span>Memuat file R2...</span>
+                  </div>
+                ) : filteredR2.length === 0 ? (
+                  <div className="text-center py-16 text-muted-foreground text-sm">
+                    Tidak ada file ditemukan
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-border bg-secondary/20">
+                          <th className="px-4 py-3 w-10 text-left">
+                            <input
+                              type="checkbox"
+                              checked={allFilteredSelected}
+                              onChange={() =>
+                                allFilteredSelected ? clearSelectionR2() : selectAllFilteredR2()
+                              }
+                              aria-label="Pilih semua file"
+                              className="w-4 h-4 rounded accent-primary cursor-pointer"
+                            />
+                          </th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+                            Nama File
+                          </th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+                            Status
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">
+                            Ukuran
+                          </th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground whitespace-nowrap">
+                            Terakhir Diubah
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground w-24">
+                            Aksi
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/70">
+                        {filteredR2.map((f) => {
+                          const isOrphan = !dbFileNames.has(f.name);
+                          const isSelected = selectedR2.has(f.name);
+                          return (
+                            <tr
+                              key={f.name}
+                              onClick={() => toggleSelectR2(f.name)}
+                              className={`transition-colors cursor-pointer ${
+                                isSelected ? "bg-primary/5" : "hover:bg-secondary/50"
+                              }`}
+                            >
+                              <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => toggleSelectR2(f.name)}
+                                  aria-label={`Pilih ${f.name}`}
+                                  className="w-4 h-4 rounded accent-primary cursor-pointer"
+                                />
                               </td>
-                              <td className="px-4 py-2.5">
-                                <span className={`text-xs px-1.5 py-0.5 rounded-full ${
-                                  f.status === "Approved"
-                                    ? "bg-green-500/10 text-emerald-600 dark:text-emerald-400"
-                                    : "bg-yellow-500/10 text-amber-600 dark:text-amber-400"
-                                }`}>{f.status}</span>
+                              <td className="px-4 py-3 max-w-[320px]">
+                                <span className="text-foreground font-mono text-xs truncate block">
+                                  {f.name}
+                                </span>
                               </td>
-                              <td className="px-4 py-2.5">
-                                <div className="flex items-center gap-2">
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                {isOrphan ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                                    Orphan
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                    Terhubung
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono text-muted-foreground text-xs whitespace-nowrap tabular-nums">
+                                {fmtBytes(f.size)}
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground text-xs whitespace-nowrap tabular-nums">
+                                {f.lastModified
+                                  ? new Date(f.lastModified).toLocaleString("id-ID", {
+                                      day: "numeric",
+                                      month: "short",
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })
+                                  : "-"}
+                              </td>
+                              <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                                <div className="flex items-center justify-end gap-1.5">
                                   <button
-                                    onClick={() => setPreviewUrl(getImageProxyUrl(f.image_url))}
-                                    className="p-1.5 rounded bg-secondary/70 hover:bg-secondary border border-border transition-colors"
-                                    title="Preview"
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewUrl(
+                                        `${(supabase as unknown as { supabaseUrl: string }).supabaseUrl}/functions/v1/r2-image?file=${encodeURIComponent(f.name)}`
+                                      )
+                                    }
+                                    className="w-8 h-8 rounded-lg flex items-center justify-center bg-secondary/70 hover:bg-primary/10 hover:text-primary text-muted-foreground border border-border/70 transition-colors"
+                                    title="Preview gambar"
                                   >
-                                    <Eye className="w-3 h-3 text-muted-foreground" />
+                                    <Eye className="w-3.5 h-3.5" />
                                   </button>
                                   <AlertDialog>
                                     <AlertDialogTrigger asChild>
                                       <button
-                                        className="p-1.5 rounded bg-red-500/5 hover:bg-red-500/10 border border-red-500/20 transition-colors"
-                                        title="Hapus"
+                                        type="button"
+                                        className="w-8 h-8 rounded-lg flex items-center justify-center bg-rose-500/5 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20 transition-colors"
+                                        title="Hapus file"
                                       >
-                                        <Trash2 className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                                        <Trash2 className="w-3.5 h-3.5" />
                                       </button>
                                     </AlertDialogTrigger>
-                                    <AlertDialogContent>
+                                    <AlertDialogContent className="bg-card border-border rounded-2xl">
                                       <AlertDialogHeader>
-                                        <AlertDialogTitle className="text-foreground">Hapus gambar ini?</AlertDialogTitle>
+                                        <AlertDialogTitle className="text-foreground">
+                                          Hapus file ini?
+                                        </AlertDialogTitle>
                                         <AlertDialogDescription className="text-muted-foreground">
-                                          Gambar resi {f.nomor_hp} akan dihapus permanen dari R2.
+                                          <span className="font-mono text-xs text-foreground break-all">
+                                            {f.name}
+                                          </span>{" "}
+                                          akan dihapus permanen dari R2.
                                         </AlertDialogDescription>
                                       </AlertDialogHeader>
                                       <AlertDialogFooter>
-                                        <AlertDialogCancel>Batal</AlertDialogCancel>
+                                        <AlertDialogCancel className="rounded-xl">Batal</AlertDialogCancel>
                                         <AlertDialogAction
-                                          onClick={() => deleteDbFiles([f.id], [f.image_url], "")}
-                                          className="bg-red-600 text-white hover:bg-red-700"
-                                        >Hapus</AlertDialogAction>
+                                          onClick={() => deleteR2ByNames([f.name], "")}
+                                          className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                        >
+                                          Hapus
+                                        </AlertDialogAction>
                                       </AlertDialogFooter>
                                     </AlertDialogContent>
                                   </AlertDialog>
                                 </div>
                               </td>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </Card>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+            </div>
+          )}
+
+          {/* TAB DB */}
+          {tab === "db" && (
+            <div className="space-y-4">
+              {/* 4 KPI Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+                {[
+                  {
+                    label: "Total DB",
+                    value: files.length,
+                    color: "text-foreground",
+                    iconBg: "bg-primary/10 text-primary",
+                    Icon: Database,
+                  },
+                  {
+                    label: "Approved",
+                    value: approvedFiles.length,
+                    color: "text-emerald-600 dark:text-emerald-400",
+                    iconBg: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+                    Icon: CheckCircle2,
+                  },
+                  {
+                    label: "Pending",
+                    value: pendingFiles.length,
+                    color: "text-amber-600 dark:text-amber-400",
+                    iconBg: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+                    Icon: Clock,
+                  },
+                  {
+                    label: "Hari Tercatat",
+                    value: dailyStats.length,
+                    color: "text-primary",
+                    iconBg: "bg-primary/10 text-primary",
+                    Icon: Calendar,
+                  },
+                ].map(({ label, value, color, iconBg, Icon }) => (
+                  <Card key={label} className="card-elevated-hover">
+                    <CardContent className="p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                        <p className={`font-mono text-xl md:text-2xl font-bold tabular-nums mt-1 ${color}`}>
+                          {value}
+                        </p>
+                      </div>
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
+                        <Icon className="w-5 h-5" />
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
 
-              {/* KANAN: Laporan Harian */}
-              <div className="w-full xl:w-72 shrink-0 space-y-3 order-first xl:order-last">
-                <Card className="bg-card border-border/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none">
-                  <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-blue-500/10 flex items-center justify-center">
-                        <BarChart2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-4 items-start">
+                {/* Main DB table */}
+                <div className="space-y-4 min-w-0">
+                  <Card className="card-elevated">
+                    <CardContent className="p-3 md:p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                      <div className="relative flex-1">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                        <Input
+                          value={search}
+                          onChange={(e) => setSearch(e.target.value)}
+                          placeholder="Cari nomor HP atau URL gambar..."
+                          className="pl-9 h-9 text-xs md:text-sm rounded-xl bg-secondary/60 border-border text-foreground"
+                        />
                       </div>
-                      <span className="text-sm font-semibold text-foreground">Per Hari</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={deletingDb || approvedFiles.length === 0}
+                              className="h-9 rounded-xl text-xs font-semibold border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white gap-1.5"
+                            >
+                              {deletingDb ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                              Hapus Approved ({approvedFiles.length})
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent className="bg-card border-border rounded-2xl">
+                            <AlertDialogHeader>
+                              <AlertDialogTitle className="text-foreground">
+                                Hapus gambar Approved?
+                              </AlertDialogTitle>
+                              <AlertDialogDescription className="text-muted-foreground">
+                                {approvedFiles.length} gambar resi berstatus Approved akan dihapus dari R2.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel className="rounded-xl">Batal</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={() =>
+                                  deleteDbFiles(
+                                    approvedFiles.map((f) => f.id),
+                                    approvedFiles.map((f) => f.image_url),
+                                    "Approved"
+                                  )
+                                }
+                                className="rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
+                              >
+                                Hapus
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              disabled={deletingDb || files.length === 0}
+                              className="h-9 rounded-xl text-xs font-semibold gap-1.5"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Hapus Semua
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent className="bg-card border-border rounded-2xl">
+                            <AlertDialogHeader>
+                              <AlertDialogTitle className="text-foreground">
+                                Hapus SEMUA {files.length} gambar?
+                              </AlertDialogTitle>
+                              <AlertDialogDescription className="text-muted-foreground">
+                                Semua gambar di R2 akan dihapus permanen termasuk yang Pending.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel className="rounded-xl">Batal</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={() =>
+                                  deleteDbFiles(
+                                    files.map((f) => f.id),
+                                    files.map((f) => f.image_url),
+                                    "semua"
+                                  )
+                                }
+                                className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                              >
+                                Hapus Semua
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="card-elevated overflow-hidden">
+                    <div className="px-4 py-3 border-b border-border bg-secondary/35">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {loadingDb ? (
+                          "Memuat..."
+                        ) : (
+                          <>
+                            <strong className="text-foreground">{filteredDb.length}</strong> resi dengan gambar
+                          </>
+                        )}
+                      </span>
                     </div>
-                    <button onClick={fetchDbFiles} disabled={loadingDb}
-                      className="text-muted-foreground/80 hover:text-foreground transition-colors disabled:opacity-40">
-                      <RefreshCw className={`w-3.5 h-3.5 ${loadingDb ? "animate-spin" : ""}`} />
-                    </button>
+
+                    {loadingDb ? (
+                      <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground text-sm">
+                        <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                        <span>Memuat data DB...</span>
+                      </div>
+                    ) : filteredDb.length === 0 ? (
+                      <div className="text-center py-16 text-muted-foreground text-sm">
+                        Tidak ada gambar ditemukan
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b border-border bg-secondary/20">
+                              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+                                Nomor HP
+                              </th>
+                              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+                                Tanggal
+                              </th>
+                              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+                                Status
+                              </th>
+                              <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground w-24">
+                                Aksi
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {filteredDb.map((f) => (
+                              <tr key={f.id} className="hover:bg-secondary/50 transition-colors">
+                                <td className="px-4 py-3 text-foreground font-mono text-xs">
+                                  {f.nomor_hp || "-"}
+                                </td>
+                                <td className="px-4 py-3 text-muted-foreground text-xs whitespace-nowrap tabular-nums">
+                                  {f.created_at
+                                    ? new Date(f.created_at).toLocaleString("id-ID", {
+                                        day: "numeric",
+                                        month: "short",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })
+                                    : "-"}
+                                </td>
+                                <td className="px-4 py-3 whitespace-nowrap">
+                                  <span
+                                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                                      f.status === "Approved"
+                                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                                        : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                                    }`}
+                                  >
+                                    {f.status}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setPreviewUrl(getImageProxyUrl(f.image_url))}
+                                      className="w-8 h-8 rounded-lg flex items-center justify-center bg-secondary/70 hover:bg-primary/10 hover:text-primary text-muted-foreground border border-border/70 transition-colors"
+                                      title="Preview"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                    </button>
+                                    <AlertDialog>
+                                      <AlertDialogTrigger asChild>
+                                        <button
+                                          type="button"
+                                          className="w-8 h-8 rounded-lg flex items-center justify-center bg-rose-500/5 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20 transition-colors"
+                                          title="Hapus"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </AlertDialogTrigger>
+                                      <AlertDialogContent className="bg-card border-border rounded-2xl">
+                                        <AlertDialogHeader>
+                                          <AlertDialogTitle className="text-foreground">
+                                            Hapus gambar ini?
+                                          </AlertDialogTitle>
+                                          <AlertDialogDescription className="text-muted-foreground">
+                                            Gambar resi {f.nomor_hp} akan dihapus permanen dari R2.
+                                          </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                          <AlertDialogCancel className="rounded-xl">Batal</AlertDialogCancel>
+                                          <AlertDialogAction
+                                            onClick={() => deleteDbFiles([f.id], [f.image_url], "")}
+                                            className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                          >
+                                            Hapus
+                                          </AlertDialogAction>
+                                        </AlertDialogFooter>
+                                      </AlertDialogContent>
+                                    </AlertDialog>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </Card>
+                </div>
+
+                {/* Right panel: Per Hari cleanup */}
+                <Card className="card-elevated overflow-hidden">
+                  <div className="px-4 py-3.5 border-b border-border flex items-center justify-between bg-secondary/35">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                        <BarChart2 className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-semibold text-foreground">Hapus Per Hari</span>
+                    </div>
                   </div>
 
                   {loadingDb ? (
-                    <div className="flex items-center justify-center py-8">
-                      <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+                    <div className="flex items-center justify-center py-10">
+                      <Loader2 className="w-5 h-5 animate-spin text-primary" />
                     </div>
                   ) : dailyStats.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground/80 text-xs">Tidak ada data</div>
+                    <div className="text-center py-10 text-muted-foreground text-xs">
+                      Tidak ada data
+                    </div>
                   ) : (
-                    <div className="divide-y divide-border max-h-[70vh] overflow-y-auto">
+                    <div className="divide-y divide-border/70 max-h-[65vh] overflow-y-auto">
                       {dailyStats.map((stat) => (
-                        <div key={stat.date} className="px-4 py-3 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                              <span className="text-sky-600 dark:text-sky-400">📁</span> {stat.label}
-                            </span>
-                            <span className="text-xs text-muted-foreground/80">{stat.count} file</span>
+                        <div key={stat.date} className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-secondary/40 transition-colors">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-foreground truncate">
+                              {stat.label}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground tabular-nums">
+                              {stat.count} file gambar
+                            </p>
                           </div>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
-                              <button disabled={deletingDb}
-                                className="w-full text-[11px] py-1 rounded-lg border border-red-500/20 bg-red-500/5 text-rose-600 dark:text-rose-400 hover:bg-red-500/10 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40">
-                                <Trash2 className="w-3 h-3" /> Hapus {stat.count} file tanggal ini
-                              </button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={deletingDb}
+                                className="h-8 px-2.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/12 text-xs gap-1 shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Hapus
+                              </Button>
                             </AlertDialogTrigger>
-                            <AlertDialogContent>
+                            <AlertDialogContent className="bg-card border-border rounded-2xl">
                               <AlertDialogHeader>
-                                <AlertDialogTitle className="text-foreground">Hapus file {stat.label}?</AlertDialogTitle>
+                                <AlertDialogTitle className="text-foreground">
+                                  Hapus file {stat.label}?
+                                </AlertDialogTitle>
                                 <AlertDialogDescription className="text-muted-foreground">
                                   {stat.count} gambar akan dihapus permanen dari R2.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
-                                <AlertDialogCancel>Batal</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => deleteDbFiles(stat.ids, stat.urls, `tanggal ${stat.label}`)} className="bg-red-600 text-white hover:bg-red-700">Hapus</AlertDialogAction>
+                                <AlertDialogCancel className="rounded-xl">Batal</AlertDialogCancel>
+                                <AlertDialogAction
+                                  onClick={() =>
+                                    deleteDbFiles(stat.ids, stat.urls, `tanggal ${stat.label}`)
+                                  }
+                                  className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
+                                  Hapus
+                                </AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
                           </AlertDialog>
@@ -861,22 +1146,36 @@ const StorageManager = () => {
                   )}
                 </Card>
               </div>
-
             </div>
           )}
-
         </main>
       </div>
 
       {/* Preview Modal */}
-      <Dialog open={!!previewUrl} onOpenChange={(open) => { if (!open) setPreviewUrl(null); }}>
+      <Dialog
+        open={!!previewUrl}
+        onOpenChange={(open) => {
+          if (!open) setPreviewUrl(null);
+        }}
+      >
         <DialogContent className="max-w-[95vw] sm:max-w-2xl p-0 overflow-hidden [&>button]:hidden bg-transparent border-none shadow-none">
           <DialogTitle className="sr-only">Preview Gambar</DialogTitle>
-          <div className="relative bg-secondary rounded-lg border-2 border-border shadow-xl overflow-hidden">
-            <button onClick={() => setPreviewUrl(null)} className="absolute right-2 top-2 z-50 rounded-full bg-white/90 text-[#0a0e1a] p-2 shadow-lg hover:bg-white transition-colors">
-              <X className="h-5 w-5" />
+          <div className="relative bg-card rounded-2xl border border-border shadow-2xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setPreviewUrl(null)}
+              className="absolute right-3 top-3 z-50 rounded-full bg-card/90 border border-border text-foreground p-2 shadow-lg hover:bg-card transition-colors"
+              aria-label="Tutup preview"
+            >
+              <X className="h-4 w-4" />
             </button>
-            {previewUrl && <img src={previewUrl} alt="Preview Resi" className="w-full max-h-[80vh] object-contain" />}
+            {previewUrl && (
+              <img
+                src={previewUrl}
+                alt="Preview Resi"
+                className="w-full max-h-[80vh] object-contain"
+              />
+            )}
           </div>
         </DialogContent>
       </Dialog>

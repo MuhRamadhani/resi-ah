@@ -20,6 +20,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import ThemeToggle from "@/components/ThemeToggle";
 import ThemeCustomizer from "@/components/ThemeCustomizer";
 import FullscreenToggle from "@/components/FullscreenToggle";
+import { DatePicker } from "@/components/DatePicker";
 import AdminSidebar from "@/components/AdminSidebar";
 import LaporanMatchDialog from "@/components/LaporanMatchDialog";
 import { motion } from "framer-motion";
@@ -1326,14 +1327,12 @@ const AdminDashboard = () => {
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-muted-foreground">Tanggal</label>
-                <div className="relative">
-                  <Input 
-                    type="date" 
-                    className="bg-secondary/60 border-border text-foreground focus-visible:ring-primary h-11 rounded-xl pr-10 tabular-nums [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-70 dark:[&::-webkit-calendar-picker-indicator]:invert" 
-                    value={dateFilter} 
-                    onChange={(e) => setDateFilter(e.target.value)} 
-                  />
-                </div>
+                <DatePicker
+                  value={dateFilter}
+                  onChange={setDateFilter}
+                  allowClear
+                  className="h-11 rounded-xl"
+                />
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-muted-foreground">Status OCR</label>
