@@ -25,6 +25,7 @@ import {
   exportCocokkanToPdf,
   type CocokkanExportScope,
 } from "@/lib/exportReceiptsPdf";
+import { exportCocokkanToJpeg } from "@/lib/exportCocokkanJpeg";
 import { useToast } from "@/hooks/use-toast";
 import AdminSidebar from "@/components/AdminSidebar";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -437,7 +438,7 @@ export default function CocokkanPending() {
     }
   };
 
-  const handleExportPdf = (scope: CocokkanExportScope) => {
+  const handleExport = async (format: "pdf" | "jpeg", scope: CocokkanExportScope) => {
     const source =
       scope === "matched"
         ? groupedMatches.filter((g) => g.matchingTx.length > 0)
@@ -452,6 +453,8 @@ export default function CocokkanPending() {
           ? "Kosong"
           : "Semua";
 
+    const fmtLabel = format === "pdf" ? "PDF" : "JPEG";
+
     if (source.length === 0) {
       toast({
         title: `Tidak ada data ${label}`,
@@ -462,37 +465,134 @@ export default function CocokkanPending() {
     }
 
     const totalPendingInScope = source.reduce((acc, g) => acc + g.receipts.length, 0);
+    const payload = {
+      rows: source.map((g) => ({
+        nama: g.nama,
+        count: g.receipts.length,
+        nominal: g.nominal,
+        jamResi: g.jamResiList.length > 0 ? g.jamResiList.join(", ") : "-",
+        jamTransaksi: g.txTimes.length > 0 ? g.txTimes.join(", ") : "-",
+      })),
+      date,
+      totalPending: totalPendingInScope,
+      totalGroups: source.length,
+      txTotal: txStats.total,
+      txMatched: txStats.matched,
+      txUnmatched: txStats.unmatched,
+      scope,
+    };
 
     try {
-      const filename = exportCocokkanToPdf({
-        rows: source.map((g) => ({
-          nama: g.nama,
-          count: g.receipts.length,
-          nominal: g.nominal,
-          jamResi: g.jamResiList.length > 0 ? g.jamResiList.join(", ") : "-",
-          jamTransaksi: g.txTimes.length > 0 ? g.txTimes.join(", ") : "-",
-        })),
-        date,
-        totalPending: totalPendingInScope,
-        totalGroups: source.length,
-        txTotal: txStats.total,
-        txMatched: txStats.matched,
-        txUnmatched: txStats.unmatched,
-        scope,
-      });
+      const filename =
+        format === "pdf"
+          ? exportCocokkanToPdf(payload)
+          : await exportCocokkanToJpeg(payload);
       toast({
-        title: `PDF ${label} berhasil diunduh`,
+        title: `${fmtLabel} ${label} berhasil diunduh`,
         description: `${source.length} kelompok (${totalPendingInScope} resi) | ${filename}`,
       });
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Terjadi kesalahan saat membuat PDF.";
+      const msg =
+        e instanceof Error
+          ? e.message
+          : `Terjadi kesalahan saat membuat ${fmtLabel}.`;
       toast({
-        title: "Gagal export PDF",
+        title: `Gagal export ${fmtLabel}`,
         description: msg,
         variant: "destructive",
       });
     }
   };
+
+  const renderExportMenuContent = () => (
+    <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
+        Export PDF
+      </DropdownMenuLabel>
+      <DropdownMenuItem
+        onClick={() => handleExport("pdf", "all")}
+        disabled={groupCounts.all === 0}
+        className="cursor-pointer justify-between gap-2 text-xs font-medium"
+      >
+        <span className="flex items-center gap-2">
+          <FileText className="w-3.5 h-3.5 text-primary" />
+          PDF Semua
+        </span>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {groupCounts.all}
+        </span>
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => handleExport("pdf", "matched")}
+        disabled={groupCounts.matched === 0}
+        className="cursor-pointer justify-between gap-2 text-xs font-medium"
+      >
+        <span className="flex items-center gap-2">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          PDF Ada Cocok
+        </span>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {groupCounts.matched}
+        </span>
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => handleExport("pdf", "unmatched")}
+        disabled={groupCounts.unmatched === 0}
+        className="cursor-pointer justify-between gap-2 text-xs font-medium"
+      >
+        <span className="flex items-center gap-2">
+          <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+          PDF Kosong
+        </span>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {groupCounts.unmatched}
+        </span>
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
+        Export JPEG
+      </DropdownMenuLabel>
+      <DropdownMenuItem
+        onClick={() => handleExport("jpeg", "all")}
+        disabled={groupCounts.all === 0}
+        className="cursor-pointer justify-between gap-2 text-xs font-medium"
+      >
+        <span className="flex items-center gap-2">
+          <ImageIcon className="w-3.5 h-3.5 text-primary" />
+          JPEG Semua
+        </span>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {groupCounts.all}
+        </span>
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => handleExport("jpeg", "matched")}
+        disabled={groupCounts.matched === 0}
+        className="cursor-pointer justify-between gap-2 text-xs font-medium"
+      >
+        <span className="flex items-center gap-2">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          JPEG Ada Cocok
+        </span>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {groupCounts.matched}
+        </span>
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => handleExport("jpeg", "unmatched")}
+        disabled={groupCounts.unmatched === 0}
+        className="cursor-pointer justify-between gap-2 text-xs font-medium"
+      >
+        <span className="flex items-center gap-2">
+          <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+          JPEG Kosong
+        </span>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {groupCounts.unmatched}
+        </span>
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  );
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -567,55 +667,11 @@ export default function CocokkanPending() {
                   className="group h-9 rounded-xl border-primary/35 text-primary hover:bg-primary/10 hover:text-primary gap-1.5 text-xs font-semibold"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Export PDF
+                  Export
                   <ChevronDown className="w-3.5 h-3.5 transition-transform duration-200 group-data-[state=open]:rotate-180" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
-                  Pilih data yang diexport
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => handleExportPdf("all")}
-                  disabled={groupCounts.all === 0}
-                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
-                >
-                  <span className="flex items-center gap-2">
-                    <FileText className="w-3.5 h-3.5 text-primary" />
-                    Export Semua
-                  </span>
-                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                    {groupCounts.all}
-                  </span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => handleExportPdf("matched")}
-                  disabled={groupCounts.matched === 0}
-                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
-                >
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    Export Ada Cocok
-                  </span>
-                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                    {groupCounts.matched}
-                  </span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => handleExportPdf("unmatched")}
-                  disabled={groupCounts.unmatched === 0}
-                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
-                >
-                  <span className="flex items-center gap-2">
-                    <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                    Export Kosong
-                  </span>
-                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                    {groupCounts.unmatched}
-                  </span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
+              {renderExportMenuContent()}
             </DropdownMenu>
             <Button
               type="button"
@@ -650,57 +706,13 @@ export default function CocokkanPending() {
                   size="icon"
                   disabled={groupedMatches.length === 0}
                   className="w-10 h-10 rounded-xl bg-card border-primary/35 text-primary shrink-0"
-                  aria-label="Export PDF"
-                  title="Export PDF"
+                  aria-label="Export PDF atau JPEG"
+                  title="Export PDF atau JPEG"
                 >
                   <Download className="w-4 h-4" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
-                  Pilih data yang diexport
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => handleExportPdf("all")}
-                  disabled={groupCounts.all === 0}
-                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
-                >
-                  <span className="flex items-center gap-2">
-                    <FileText className="w-3.5 h-3.5 text-primary" />
-                    Export Semua
-                  </span>
-                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                    {groupCounts.all}
-                  </span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => handleExportPdf("matched")}
-                  disabled={groupCounts.matched === 0}
-                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
-                >
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    Export Ada Cocok
-                  </span>
-                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                    {groupCounts.matched}
-                  </span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => handleExportPdf("unmatched")}
-                  disabled={groupCounts.unmatched === 0}
-                  className="cursor-pointer justify-between gap-2 text-xs font-medium"
-                >
-                  <span className="flex items-center gap-2">
-                    <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                    Export Kosong
-                  </span>
-                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                    {groupCounts.unmatched}
-                  </span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
+              {renderExportMenuContent()}
             </DropdownMenu>
             <Button
               type="button"
