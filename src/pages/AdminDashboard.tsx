@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Menu } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { LogOut, CheckCircle, XCircle, FileText, Filter, Search, X, Trash2, Loader2, RotateCcw, ArrowUpDown, RefreshCw, Pencil, Check, Users, ChevronDown, Copy, ExternalLink, Download, Clock, ArrowLeftRight } from "lucide-react";
+import { LogOut, CheckCircle, XCircle, FileText, Filter, Search, X, Trash2, Loader2, RotateCcw, ArrowUpDown, RefreshCw, Pencil, Check, Users, ChevronDown, Copy, ExternalLink, Download, Clock, ArrowLeftRight, ListChecks } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -56,6 +56,7 @@ const AdminDashboard = () => {
   const [sortByPhone, setSortByPhone] = useState<"asc" | "desc" | null>(null);
   const [sortByJam, setSortByJam] = useState<"asc" | "desc" | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const lastSelectedIdRef = useRef<string | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [deletingDay, setDeletingDay] = useState(false);
   const [deletingDuplicates, setDeletingDuplicates] = useState(false);
@@ -592,20 +593,54 @@ const AdminDashboard = () => {
   const bulkDelete = async () => {
     if (selectedIds.size === 0) return;
     setBulkDeleting(true);
-    const ids = Array.from(selectedIds);
-    // Delete images (R2 atau Supabase Storage)
-    const imageUrls: string[] = [];
-    for (const id of ids) {
-      try {
-        const imageUrl = await fetchImageUrl(id);
-        if (imageUrl) imageUrls.push(imageUrl);
-      } catch {}
+    try {
+      const ids = Array.from(selectedIds);
+      const imageUrlSet = new Set<string>();
+      const missingUrlIds: string[] = [];
+
+      for (const id of ids) {
+        const cached = imageUrls.get(id);
+        if (cached) imageUrlSet.add(cached);
+        else missingUrlIds.push(id);
+      }
+
+      // Ambil image_url sekaligus per batch (bukan 1 per 1)
+      const DB_CHUNK = 200;
+      for (let i = 0; i < missingUrlIds.length; i += DB_CHUNK) {
+        const chunk = missingUrlIds.slice(i, i + DB_CHUNK);
+        const { data: rows } = await supabase
+          .from("receipts")
+          .select("image_url")
+          .in("id", chunk);
+        for (const row of rows || []) {
+          if (row.image_url) imageUrlSet.add(row.image_url);
+        }
+      }
+
+      const urlsToDelete = Array.from(imageUrlSet);
+      for (let i = 0; i < urlsToDelete.length; i += 25) {
+        try {
+          await deleteReceiptFiles(urlsToDelete.slice(i, i + 25));
+        } catch (storageErr) {
+          console.warn("Storage delete warning:", storageErr);
+        }
+      }
+
+      for (let i = 0; i < ids.length; i += DB_CHUNK) {
+        const chunk = ids.slice(i, i + DB_CHUNK);
+        await supabase.from("receipt_wa_messages").delete().in("receipt_id", chunk);
+        const { error } = await supabase.from("receipts").delete().in("id", chunk);
+        if (error) throw error;
+      }
+
+      toast({ title: "Resi dihapus", description: `${ids.length} resi berhasil dihapus permanen.` });
+      setSelectedIds(new Set());
+      lastSelectedIdRef.current = null;
+      fetchReceipts();
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Terjadi kesalahan saat menghapus resi.";
+      toast({ title: "Gagal hapus", description: msg, variant: "destructive" });
     }
-    if (imageUrls.length > 0) await deleteReceiptFiles(imageUrls);
-    await supabase.from("receipt_wa_messages").delete().in("receipt_id", ids);
-    const { error } = await supabase.from("receipts").delete().in("id", ids);
-    if (error) toast({ title: "Gagal hapus", description: error.message, variant: "destructive" });
-    else { toast({ title: "Resi dihapus", description: `${selectedIds.size} resi berhasil dihapus permanen.` }); setSelectedIds(new Set()); fetchReceipts(); }
     setBulkDeleting(false);
   };
 
@@ -766,15 +801,6 @@ const AdminDashboard = () => {
     setExportingPdf(null);
   };
 
-  // --- Selection ---
-  const toggleSelect = (id: string) => {
-    setSelectedIds(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  };
-  const toggleSelectAll = () => {
-    if (selectedIds.size === receipts.length) setSelectedIds(new Set());
-    else setSelectedIds(new Set(receipts.map(r => r.id)));
-  };
-
   // --- Sorting ---
   const sortedReceipts = (() => {
     let sorted = [...receipts];
@@ -813,6 +839,61 @@ const AdminDashboard = () => {
   })();
 
   const displayedReceipts = sortedReceipts.slice(0, visibleCount);
+
+  // --- Selection (mendukung Shift+Click rentang & Pilih Cepat) ---
+  type OcrMeta = { ocr_status?: string | null; ocr_source?: string | null };
+  const isReceiptOcrFailed = (r: Receipt) => (r as Receipt & OcrMeta).ocr_status === "OCR_FAILED";
+  const isReceiptOcrDone = (r: Receipt) => {
+    if (isReceiptOcrFailed(r)) return false;
+    const src = (r as Receipt & OcrMeta).ocr_source;
+    return src === "TESSERACT" || src === "9ROUTER" || src === "LOVABLE_AI" || src === "GEMINI_LR";
+  };
+
+  const toggleSelect = (id: string, shiftKey = false) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (shiftKey && lastSelectedIdRef.current && lastSelectedIdRef.current !== id) {
+        const order = sortedReceipts.map((r) => r.id);
+        const startIdx = order.indexOf(lastSelectedIdRef.current);
+        const endIdx = order.indexOf(id);
+        if (startIdx !== -1 && endIdx !== -1) {
+          const [from, to] = startIdx < endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
+          for (let i = from; i <= to; i++) {
+            next.add(order[i]);
+          }
+          lastSelectedIdRef.current = id;
+          return next;
+        }
+      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      lastSelectedIdRef.current = id;
+      return next;
+    });
+  };
+
+  const allFilteredSelected =
+    sortedReceipts.length > 0 && sortedReceipts.every((r) => selectedIds.has(r.id));
+
+  const toggleSelectAll = () => {
+    if (allFilteredSelected) {
+      setSelectedIds(new Set());
+      lastSelectedIdRef.current = null;
+    } else {
+      setSelectedIds(new Set(sortedReceipts.map((r) => r.id)));
+    }
+  };
+
+  const selectByPreset = (predicate: (r: Receipt) => boolean, label: string) => {
+    const matchedIds = sortedReceipts.filter(predicate).map((r) => r.id);
+    if (matchedIds.length === 0) {
+      toast({ title: "Tidak ada data", description: `Tidak ada resi ${label} pada tampilan ini.` });
+      return;
+    }
+    setSelectedIds(new Set(matchedIds));
+    lastSelectedIdRef.current = matchedIds[matchedIds.length - 1] || null;
+    toast({ title: `${matchedIds.length} resi dipilih`, description: `Kategori: ${label}` });
+  };
 
   // reset pagination when filters change
   useEffect(() => { setVisibleCount(50); }, [dateFilter, statusFilter, ocrFilter, searchQuery]);
@@ -1714,8 +1795,94 @@ const AdminDashboard = () => {
               </div>
             </div>
 
-            {/* Baris 2: Toggle duplikat + Show All — selalu tampil di bawah */}
-            <div className="flex items-center gap-2">
+            {/* Baris 2: Pilih Cepat + Toggle duplikat + Show All */}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Pilih Cepat dropdown */}
+              {sortedReceipts.length > 0 && (() => {
+                const gagalCount = sortedReceipts.filter(isReceiptOcrFailed).length;
+                const belumCount = sortedReceipts.filter((r) => !isReceiptOcrFailed(r) && !isReceiptOcrDone(r)).length;
+                const zeroNominalCount = sortedReceipts.filter((r) => !r.nominal || Number(r.nominal) === 0).length;
+                const pendingCount = sortedReceipts.filter((r) => r.status === "Pending").length;
+                return (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className={`group h-8 text-xs font-medium gap-1.5 transition-colors ${
+                          selectedIds.size > 0
+                            ? "bg-primary/12 border-primary/40 text-primary hover:bg-primary/20"
+                            : "border-border text-foreground/85 hover:bg-secondary"
+                        }`}
+                      >
+                        <ListChecks className="w-3.5 h-3.5" />
+                        <span>{selectedIds.size > 0 ? `Dipilih (${selectedIds.size})` : "Pilih Cepat"}</span>
+                        <ChevronDown className="w-3 h-3 opacity-60 transition-transform duration-200 group-data-[state=open]:rotate-180" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-60 p-1.5 bg-popover border-border text-popover-foreground rounded-xl shadow-lg">
+                      <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground px-2.5 py-1">
+                        Pilih otomatis (bisa juga Shift + Klik)
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator className="bg-border" />
+                      <DropdownMenuItem
+                        className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs cursor-pointer"
+                        onClick={() => selectByPreset(isReceiptOcrFailed, "Gagal OCR")}
+                        disabled={gagalCount === 0}
+                      >
+                        <span className="font-medium text-rose-600 dark:text-rose-400">Semua Gagal OCR</span>
+                        <span className="font-mono text-xs tabular-nums text-muted-foreground">{gagalCount}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs cursor-pointer"
+                        onClick={() => selectByPreset((r) => !r.nominal || Number(r.nominal) === 0, "Nominal Rp 0")}
+                        disabled={zeroNominalCount === 0}
+                      >
+                        <span className="font-medium text-foreground">Semua Nominal Rp 0</span>
+                        <span className="font-mono text-xs tabular-nums text-muted-foreground">{zeroNominalCount}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs cursor-pointer"
+                        onClick={() => selectByPreset((r) => !isReceiptOcrFailed(r) && !isReceiptOcrDone(r), "Belum di OCR")}
+                        disabled={belumCount === 0}
+                      >
+                        <span className="font-medium text-foreground">Semua Belum di OCR</span>
+                        <span className="font-mono text-xs tabular-nums text-muted-foreground">{belumCount}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs cursor-pointer"
+                        onClick={() => selectByPreset((r) => r.status === "Pending", "Pending")}
+                        disabled={pendingCount === 0}
+                      >
+                        <span className="font-medium text-amber-600 dark:text-amber-400">Semua Pending</span>
+                        <span className="font-mono text-xs tabular-nums text-muted-foreground">{pendingCount}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator className="bg-border" />
+                      <DropdownMenuItem
+                        className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs cursor-pointer"
+                        onClick={toggleSelectAll}
+                      >
+                        <span className="font-medium text-foreground">
+                          {allFilteredSelected ? "Lepas Semua Pilihan" : "Pilih Semua yang Tampil"}
+                        </span>
+                        <span className="font-mono text-xs tabular-nums text-muted-foreground">{sortedReceipts.length}</span>
+                      </DropdownMenuItem>
+                      {selectedIds.size > 0 && (
+                        <DropdownMenuItem
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs cursor-pointer text-muted-foreground"
+                          onClick={() => {
+                            setSelectedIds(new Set());
+                            lastSelectedIdRef.current = null;
+                          }}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>Batal Pilih ({selectedIds.size})</span>
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
+              })()}
               {/* Toggle Sembunyikan Duplikat */}
               <Button
                 variant="outline"
@@ -1746,6 +1913,9 @@ const AdminDashboard = () => {
                   Collapse (50)
                 </Button>
               )}
+              <span className="hidden lg:inline text-[11px] text-muted-foreground ml-auto">
+                Tips: tahan <kbd className="px-1.5 py-0.5 rounded bg-secondary border border-border font-mono text-[10px]">Shift</kbd> + klik untuk pilih berurutan
+              </span>
             </div>
 
           </div>
@@ -1759,8 +1929,8 @@ const AdminDashboard = () => {
               <>
               <div className="md:hidden">
                 <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border">
-                  <Checkbox checked={selectedIds.size === receipts.length && receipts.length > 0} onCheckedChange={toggleSelectAll} className="border-border" />
-                  <span className="text-[11px] text-muted-foreground">Pilih semua ({receipts.length})</span>
+                  <Checkbox checked={allFilteredSelected} onCheckedChange={toggleSelectAll} className="border-border" />
+                  <span className="text-[11px] text-muted-foreground">Pilih semua yang tampil ({sortedReceipts.length})</span>
                 </div>
                 <div>
                   {sortedReceipts.slice(0, visibleCount).map((r) => <MobileRow key={r.id} r={r} />)}
@@ -1779,7 +1949,7 @@ const AdminDashboard = () => {
                   <TableHeader>
                     <TableRow className="bg-secondary hover:bg-secondary border-b border-border">
                       <TableHead className="w-10 text-foreground/85">
-                        <Checkbox checked={selectedIds.size === receipts.length && receipts.length > 0} onCheckedChange={toggleSelectAll} className="border-border" />
+                        <Checkbox checked={allFilteredSelected} onCheckedChange={toggleSelectAll} className="border-border" title="Pilih semua yang tampil" />
                       </TableHead>
                       <TableHead className="font-semibold text-foreground/85 text-xs uppercase tracking-wide">
                         <button className="flex items-center gap-1 hover:text-primary transition-colors" onClick={togglePhoneSort}>
@@ -1804,7 +1974,16 @@ const AdminDashboard = () => {
                   <TableBody>
                     {displayedReceipts.map((r) => (
                       <TableRow key={r.id} className={`transition-colors border-b border-border hover:bg-secondary/70 ${selectedIds.has(r.id) ? "bg-primary/5 hover:bg-primary/10" : ""}`}>
-                        <TableCell><Checkbox checked={selectedIds.has(r.id)} onCheckedChange={() => toggleSelect(r.id)} className="border-border" /></TableCell>
+                        <TableCell>
+                          <Checkbox
+                            checked={selectedIds.has(r.id)}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              toggleSelect(r.id, e.shiftKey);
+                            }}
+                            className="border-border"
+                          />
+                        </TableCell>
                         <TableCell className="whitespace-nowrap text-foreground">{r.nama}</TableCell>
                         <TableCell className="whitespace-nowrap">
                           {ocrProcessing.has(r.id) ? (
@@ -1907,22 +2086,22 @@ const AdminDashboard = () => {
       </main>
       </div>
 
-      {/* Floating Selection Bar — muncul hanya saat ada resi dipilih */}
+      {/* Floating Selection Bar */}
       {selectedIds.size > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <div className="flex items-center gap-3 rounded-2xl bg-card/95 border border-primary/20 shadow-[0_0_30px_rgba(168,85,247,0.15),0_8px_32px_rgba(0,0,0,0.6)] px-4 py-2.5 backdrop-blur-md">
+          <div className="flex items-center gap-2 sm:gap-2.5 rounded-2xl bg-card/95 border border-primary/25 shadow-xl px-3.5 py-2 backdrop-blur-md">
             {/* Badge count */}
-            <div className="flex items-center gap-1.5 pr-3 border-r border-border">
-              <div className="w-5 h-5 rounded-full bg-primary/15 flex items-center justify-center">
-                <span className="text-[10px] font-bold text-primary">{selectedIds.size}</span>
+            <div className="flex items-center gap-2 pr-2.5 border-r border-border">
+              <div className="min-w-[24px] h-6 px-1.5 rounded-full bg-primary/15 flex items-center justify-center">
+                <span className="text-[11px] font-bold text-primary tabular-nums">{selectedIds.size}</span>
               </div>
-              <span className="text-xs font-medium text-foreground/85">dipilih</span>
+              <span className="text-xs font-medium text-foreground/85 whitespace-nowrap">dipilih</span>
             </div>
             {/* OCR Button */}
             <Button
               size="sm"
               variant="ghost"
-              className="h-8 px-3 text-xs text-foreground/85 hover:text-foreground hover:bg-secondary rounded-xl gap-1.5 transition-all"
+              className="h-8 px-2.5 sm:px-3 text-xs text-foreground/85 hover:text-foreground hover:bg-secondary rounded-xl gap-1.5 transition-all"
               onClick={handleOcrSelected}
               disabled={ocrAllRunning}
             >
@@ -1930,31 +2109,45 @@ const AdminDashboard = () => {
               <span className="hidden sm:inline">OCR Pilihan</span>
             </Button>
             {/* Divider */}
-            <div className="w-px h-5 bg-white/10" />
+            <div className="w-px h-5 bg-border" />
             {/* Delete Button */}
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-8 px-3 text-xs text-rose-600 dark:text-rose-400 hover:text-foreground hover:bg-red-500/20 rounded-xl gap-1.5 transition-all"
+                  className="h-8 px-2.5 sm:px-3 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 rounded-xl gap-1.5 transition-all font-medium"
                   disabled={bulkDeleting}
                 >
                   {bulkDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                  <span className="hidden sm:inline">Hapus</span>
+                  <span>Hapus ({selectedIds.size})</span>
                 </Button>
               </AlertDialogTrigger>
-              <AlertDialogContent>
+              <AlertDialogContent className="bg-card border-border rounded-2xl">
                 <AlertDialogHeader>
                   <AlertDialogTitle className="text-foreground">Hapus {selectedIds.size} Resi?</AlertDialogTitle>
-                  <AlertDialogDescription className="text-muted-foreground">Semua resi yang dipilih akan dihapus permanen.</AlertDialogDescription>
+                  <AlertDialogDescription className="text-muted-foreground">Semua resi yang dipilih beserta gambarnya akan dihapus permanen.</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel className="bg-transparent border-border text-foreground/85 hover:bg-secondary">Batal</AlertDialogCancel>
-                  <AlertDialogAction onClick={bulkDelete} className="bg-red-600 text-white hover:bg-red-700">Hapus Semua</AlertDialogAction>
+                  <AlertDialogCancel className="rounded-xl bg-transparent border-border text-foreground/85 hover:bg-secondary">Batal</AlertDialogCancel>
+                  <AlertDialogAction onClick={bulkDelete} className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90">Hapus Semua</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
+            {/* Clear selection */}
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary"
+              onClick={() => {
+                setSelectedIds(new Set());
+                lastSelectedIdRef.current = null;
+              }}
+              title="Batal pilih"
+              aria-label="Batal pilih"
+            >
+              <X className="w-3.5 h-3.5" />
+            </Button>
           </div>
         </div>
       )}
