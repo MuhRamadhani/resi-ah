@@ -14,9 +14,12 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   const url = new URL(req.url);
-  const file = url.searchParams.get("file");
+  const file = (url.searchParams.get("file") || "").trim();
   if (!file) {
     return new Response("Missing file param", { status: 400, headers: corsHeaders });
+  }
+  if (!/^[a-zA-Z0-9._-]+$/.test(file) || file.includes("..")) {
+    return new Response("Invalid file param", { status: 400, headers: corsHeaders });
   }
 
   try {
@@ -33,6 +36,7 @@ Deno.serve(async (req) => {
       headers: {
         ...corsHeaders,
         "Content-Type": contentType,
+        "X-Content-Type-Options": "nosniff",
         "Cache-Control": "public, max-age=86400",
       },
     });

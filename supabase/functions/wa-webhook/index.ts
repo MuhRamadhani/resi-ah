@@ -33,6 +33,17 @@ let cachedBlockedSenderPatterns: RegExp[] = [];  // type='sender' - block by WA 
 let lastCacheRefresh = 0;
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
+function escapeRegex(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function normalizeTextForMatch(input: string): string {
+  return (input || "")
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .trim();
+}
+
 async function refreshBlockedPhonesCache(supabase: any) {
   const now = Date.now();
   if (now - lastCacheRefresh < CACHE_TTL) return;
@@ -47,23 +58,23 @@ async function refreshBlockedPhonesCache(supabase: any) {
       // type='phone' - block by phone number
       const phones = blacklist
         .filter((r: any) => r.type === 'phone')
-        .map((r: any) => r.value)
+        .map((r: any) => String(r.value || "").replace(/\D/g, ""))
         .filter((v: string) => v);
       cachedBlockedPhones = new Set(phones);
       
       // type='name' - block by OCR result name (checked after OCR)
       cachedBlockedNamePatterns = blacklist
         .filter((r: any) => r.type === 'name')
-        .map((r: any) => r.value?.trim())
+        .map((r: any) => normalizeTextForMatch(String(r.value || "")))
         .filter((v: string) => v)
-        .map((v: string) => new RegExp(v, "i"));
+        .map((v: string) => new RegExp(escapeRegex(v), "i"));
       
       // type='sender' - block by WA pushName (checked before upload)
       cachedBlockedSenderPatterns = blacklist
         .filter((r: any) => r.type === 'sender')
-        .map((r: any) => r.value?.trim())
+        .map((r: any) => normalizeTextForMatch(String(r.value || "")))
         .filter((v: string) => v)
-        .map((v: string) => new RegExp(v, "i"));
+        .map((v: string) => new RegExp(escapeRegex(v), "i"));
     }
     
     lastCacheRefresh = now;

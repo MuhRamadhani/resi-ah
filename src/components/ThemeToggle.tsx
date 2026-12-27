@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Moon, Sun } from "lucide-react";
-import { applyThemeAccent, getSavedThemeAccent } from "@/lib/themeAccent";
+import { setThemeModeAndEmit } from "@/lib/themeAccent";
 
 const ThemeToggle = () => {
   const [dark, setDark] = useState(() => {
@@ -12,17 +12,26 @@ const ThemeToggle = () => {
   });
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("theme-v2", dark ? "dark" : "light");
-    applyThemeAccent(getSavedThemeAccent(), dark);
-  }, [dark]);
+    const onModeChange = (e: Event) => {
+      const next = (e as CustomEvent<boolean>).detail;
+      if (typeof next === "boolean") setDark(next);
+    };
+    window.addEventListener("theme-mode-change", onModeChange);
+    return () => window.removeEventListener("theme-mode-change", onModeChange);
+  }, []);
+
+  const handleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const nextDark = !dark;
+    setDark(nextDark);
+    setThemeModeAndEmit(nextDark, e.currentTarget);
+  };
 
   return (
     <motion.button
       type="button"
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.93 }}
-      onClick={() => setDark((prev) => !prev)}
+      onClick={handleToggle}
       aria-label={dark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
       title={dark ? "Mode terang" : "Mode gelap"}
       className="relative inline-flex items-center justify-center w-9 h-9 rounded-xl border border-border bg-secondary/75 hover:bg-secondary text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring overflow-hidden shrink-0"

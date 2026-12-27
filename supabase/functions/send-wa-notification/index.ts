@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendText, sendReaction, wasenderRequest } from "../_shared/wasender.ts";
 import { r2Delete, r2FileNameFromUrl } from "../_shared/r2.ts";
+import { requireAdminOrService } from "../_shared/requireAdmin.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -100,9 +101,16 @@ async function runPooled<T>(tasks: Array<() => Promise<T>>, limit = 4): Promise<
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  const SUPABASE_URL             = Deno.env.get("SUPABASE_URL")!;
+  const SUPABASE_URL              = Deno.env.get("SUPABASE_URL")!;
   const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+  const auth = await requireAdminOrService(req, supabase);
+  if (!auth.ok) {
+    return new Response(JSON.stringify({ success: false, error: auth.error }), {
+      status: auth.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   try {
     const payload = await req.json();
@@ -144,8 +152,14 @@ serve(async (req) => {
       .in("id", safeIds);
     const receiptById = new Map((receipts || []).map((r: any) => [r.id, r]));
 
-    // STEP 1: Kumpulkan receipt Approved dari pengirim, nominal, dan jam yang sama.
-    // Receipt Pending tidak boleh menerima reaction Approved.
+    const willReact =
+      mode === "reaction" ||
+      (mode === "hybrid_react_approve" && status === "Approved") ||
+      (mode === "hybrid_react_reject" && status === "Rejected");
+
+    // STEP 1: Kumpulkan receipt duplikat HANYA saat Approved (untuk reaction + dedup).
+    // Untuk Rejected mode pesan teks, jangan memperluas ke resi Rejected lain agar
+    // reject cepat beruntun di beberapa grup tidak mengirim pesan 2x/3x ke grup lama.
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
     const todayStart = `${today}T00:00:00+07:00`;
     const todayEnd   = `${today}T23:59:59.999+07:00`;
@@ -154,24 +168,26 @@ serve(async (req) => {
     const dupGroups = new Map<string, any[]>();
     const allReceiptIds = new Set<string>(safeIds);
 
-    for (const r of receipts || []) {
-      const rr = r as any;
-      if (!rr.nomor_hp || !rr.nominal) continue;
-      const key = `${rr.nomor_hp}|${rr.nominal}`;
-      if (dupGroups.has(key)) continue;
+    if (status === "Approved") {
+      for (const r of receipts || []) {
+        const rr = r as any;
+        if (!rr.nomor_hp || !rr.nominal) continue;
+        const key = `${rr.nomor_hp}|${rr.nominal}`;
+        if (dupGroups.has(key)) continue;
 
-      const { data: allSame } = await supabase
-        .from("receipts")
-        .select("id, image_url, created_at")
-        .eq("nomor_hp", rr.nomor_hp)
-        .eq("nominal", rr.nominal)
-        .eq("jam_transfer", rr.jam_transfer)
-        .eq("status", status)
-        .gte("created_at", todayStart).lt("created_at", todayEnd)
-        .order("created_at", { ascending: true });
+        const { data: allSame } = await supabase
+          .from("receipts")
+          .select("id, image_url, created_at")
+          .eq("nomor_hp", rr.nomor_hp)
+          .eq("nominal", rr.nominal)
+          .eq("jam_transfer", rr.jam_transfer)
+          .eq("status", status)
+          .gte("created_at", todayStart).lt("created_at", todayEnd)
+          .order("created_at", { ascending: true });
 
-      dupGroups.set(key, allSame || []);
-      for (const s of allSame || []) allReceiptIds.add(s.id);
+        dupGroups.set(key, allSame || []);
+        for (const s of allSame || []) allReceiptIds.add(s.id);
+      }
     }
 
     const allIds = Array.from(allReceiptIds);
@@ -183,14 +199,14 @@ serve(async (req) => {
       for (const row of allReceiptRows || []) receiptById.set(row.id, row);
     }
 
-    // STEP 2: Query SEMUA receipt_wa_messages dari semua receipt duplikat.
-    // Tidak difilter reacted_at — reaction WhatsApp idempotent, dan ini menjamin
-    // semua group tetap dapat reaction walau fungsi dipanggil lebih dari sekali.
+    // STEP 2: Query receipt_wa_messages.
+    // PENTING: Untuk mode pesan teks (!willReact), WAJIB filter reacted_at IS NULL
+    // karena pesan teks tidak idempotent (jika tidak difilter, pesan akan terkirim ganda).
     let waQuery = supabase
       .from("receipt_wa_messages")
       .select("id, receipt_id, wa_message_id, phone, group_id, is_group, remote_jid, participant, from_me, key_json, message_json")
       .in("receipt_id", allIds);
-    if (onlyUnsent) waQuery = waQuery.is("reacted_at", null);
+    if (onlyUnsent || !willReact) waQuery = waQuery.is("reacted_at", null);
     const { data: waMessages } = await waQuery;
 
     if (!waMessages || waMessages.length === 0) {
@@ -200,12 +216,37 @@ serve(async (req) => {
       });
     }
 
-    const willReact =
-      mode === "reaction" ||
-      (mode === "hybrid_react_approve" && status === "Approved") ||
-      (mode === "hybrid_react_reject" && status === "Rejected");
+    // Deduplikasi target pesan dalam satu batch (cegah row ganda menuju pesan WA yang sama).
+    const seenTargets = new Set<string>();
+    const msgList = (waMessages as any[]).filter((m) => {
+      const target = m.is_group && m.group_id ? m.group_id : m.remote_jid || m.phone || "";
+      const dedupKey = `${target}|${m.wa_message_id || m.id}`;
+      if (seenTargets.has(dedupKey)) return false;
+      seenTargets.add(dedupKey);
+      return true;
+    });
 
     const makeTask = (m: any) => async () => {
+      // Atomic claim lock untuk mode pesan teks agar request paralel/beruntun
+      // tidak pernah mengirim pesan 2x ke pesan WhatsApp yang sama.
+      if (!willReact) {
+        const { data: claimed, error: claimErr } = await supabase
+          .from("receipt_wa_messages")
+          .update({ reacted_at: new Date().toISOString() })
+          .eq("id", m.id)
+          .is("reacted_at", null)
+          .select("id")
+          .maybeSingle();
+        if (claimErr) {
+          console.error(`[NOTIF] Gagal claim lock id=${m.id}:`, claimErr.message);
+          return false;
+        }
+        if (!claimed) {
+          // Sudah di-claim atau sudah terkirim oleh invocation lain.
+          return true;
+        }
+      }
+
       let ok = false;
       const receipt = receiptById.get(m.receipt_id) || { nominal: 0 };
       try {
@@ -225,19 +266,26 @@ serve(async (req) => {
       } catch (e) {
         console.error("[SEND ERROR]", e instanceof Error ? e.message : "unknown");
       }
+
       if (ok) {
-        await supabase.from("receipt_wa_messages")
-          .update({ reacted_at: new Date().toISOString() }).eq("id", m.id);
+        if (willReact) {
+          await supabase.from("receipt_wa_messages")
+            .update({ reacted_at: new Date().toISOString() }).eq("id", m.id);
+        }
       } else {
-        // reacted_at tetap NULL → muncul di daftar "Notifikasi Nyangkut"
+        // Jika pesan teks gagal terkirim, kembalikan reacted_at ke NULL
+        // agar muncul di daftar "Notifikasi Nyangkut" dan bisa dikirim ulang.
+        if (!willReact) {
+          await supabase.from("receipt_wa_messages")
+            .update({ reacted_at: null }).eq("id", m.id);
+        }
         console.error(`[NOTIF] GAGAL receipt=${m.receipt_id} jid=${m.remote_jid || m.group_id || m.phone || "-"} wa_id=${m.wa_message_id || "-"}`);
       }
       return ok;
     };
 
-    // STEP 3: Kirim reaction/pesan ke SEMUA wa_messages. Reaction tanpa delay
-    // (paralel), pesan teks tetap serial agar tidak kena rate limit.
-    const msgList = waMessages as any[];
+    // STEP 3: Kirim reaction/pesan. Reaction tanpa delay (paralel),
+    // pesan teks tetap serial agar tidak kena rate limit.
     console.log(`[NOTIF] Kirim ${msgList.length} ${willReact ? "reaction" : "pesan"} untuk ${allIds.length} receipt`);
     const tasks = msgList.map(makeTask);
     const results = willReact ? await runPooled(tasks, 4) : await runSerial(tasks);

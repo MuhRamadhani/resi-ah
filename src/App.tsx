@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import AdminLayout from "./components/AdminLayout";
+import RequireAuth from "./components/RequireAuth";
 import AdminLogin from "./pages/AdminLogin";
 import AdminDashboard from "./pages/AdminDashboard";
 import CreateGroup from "./pages/CreateGroup";
@@ -35,8 +36,14 @@ const App = () => (
             <Route path="/admin/" element={<Navigate to="/admin/dashboard" replace />} />
             <Route path="/admin/login" element={<AdminLogin />} />
 
-            {/* Persistent layout so sidebar active indicator animates smoothly across tabs */}
-            <Route element={<AdminLayout />}>
+            {/* Protected persistent layout so sidebar active indicator animates smoothly across tabs */}
+            <Route
+              element={
+                <RequireAuth>
+                  <AdminLayout />
+                </RequireAuth>
+              }
+            >
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
               <Route path="/admin/parse-pembayaran" element={<ParsePembayaran />} />
               <Route path="/admin/create-group" element={<CreateGroup />} />

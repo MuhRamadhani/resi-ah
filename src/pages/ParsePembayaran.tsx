@@ -21,6 +21,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import ThemeCustomizer from "@/components/ThemeCustomizer";
 import FullscreenToggle from "@/components/FullscreenToggle";
 import { AnimatedNumber, MOTION_EASE, SmoothSegmentedTabs } from "@/components/MotionPrimitives";
+import { enrichPaymentEntry } from "@/lib/parsePaymentAccount";
 
 // ─── Types ───────────────────────────────────────────────────
 type WlCategory = "500k+" | "<500k";
@@ -184,7 +185,7 @@ export default function ParsePembayaran() {
     if (error) {
       setFetchError(`${error.code}: ${error.message}${error.hint ? ` (${error.hint})` : ""}`);
     } else {
-      setEntries((data ?? []) as PaymentEntry[]);
+      setEntries(((data ?? []) as PaymentEntry[]).map(enrichPaymentEntry));
       setDbCount(count ?? 0);
     }
     setLoading(false);

@@ -57,31 +57,31 @@
   }
 
   .dark {
-    --background: 175 24% 7%;
-    --foreground: 175 18% 96%;
+    --background: 224 26% 8%;
+    --foreground: 220 24% 95%;
 
-    --surface: 175 20% 11%;
-    --elevated: 175 20% 15%;
+    --surface: 224 22% 11%;
+    --elevated: 224 20% 15%;
 
-    --card: 175 20% 11%;
-    --card-foreground: 175 18% 96%;
+    --card: 224 22% 11%;
+    --card-foreground: 220 24% 95%;
 
-    --popover: 175 20% 13%;
-    --popover-foreground: 175 18% 96%;
+    --popover: 224 22% 13%;
+    --popover-foreground: 220 24% 95%;
 
-    --primary: 173 66% 50%;
+    --primary: 171 77% 64%;
     --primary-foreground: 222 47% 9%;
 
-    --secondary: 175 20% 16%;
-    --secondary-foreground: 175 18% 93%;
+    --secondary: 224 19% 16%;
+    --secondary-foreground: 220 20% 92%;
 
-    --muted: 175 20% 15%;
-    --muted-foreground: 175 14% 68%;
+    --muted: 224 18% 15%;
+    --muted-foreground: 220 13% 68%;
 
-    --accent: 173 36% 19%;
-    --accent-foreground: 173 76% 82%;
+    --accent: 174 26% 18%;
+    --accent-foreground: 171 72% 84%;
 
-    --destructive: 348 82% 62%;
+    --destructive: 348 82% 64%;
     --destructive-foreground: 0 0% 100%;
 
     --success: 158 66% 48%;
@@ -90,21 +90,21 @@
     --warning: 38 92% 55%;
     --warning-foreground: 222 47% 9%;
 
-    --border: 175 16% 22%;
-    --input: 175 16% 24%;
-    --ring: 173 66% 50%;
+    --border: 224 16% 21%;
+    --input: 224 16% 23%;
+    --ring: 171 77% 64%;
 
-    --shadow-card: 0 4px 16px -4px rgba(0, 0, 0, 0.42), 0 12px 32px -12px rgba(0, 0, 0, 0.55);
-    --shadow-card-hover: 0 8px 24px -6px rgba(0, 0, 0, 0.52), 0 16px 38px -12px hsla(173, 60%, 40%, 0.16);
+    --shadow-card: 0 4px 18px -4px rgba(0, 0, 0, 0.45), 0 12px 30px -12px rgba(0, 0, 0, 0.55);
+    --shadow-card-hover: 0 10px 26px -6px rgba(0, 0, 0, 0.58), 0 18px 36px -12px rgba(0, 0, 0, 0.6);
 
-    --sidebar-background: 175 24% 9%;
-    --sidebar-foreground: 175 15% 74%;
-    --sidebar-primary: 173 66% 50%;
+    --sidebar-background: 224 28% 9%;
+    --sidebar-foreground: 220 14% 75%;
+    --sidebar-primary: 171 77% 64%;
     --sidebar-primary-foreground: 222 47% 9%;
-    --sidebar-accent: 173 36% 19%;
-    --sidebar-accent-foreground: 173 76% 82%;
-    --sidebar-border: 175 16% 19%;
-    --sidebar-ring: 173 66% 50%;
+    --sidebar-accent: 174 26% 18%;
+    --sidebar-accent-foreground: 171 72% 84%;
+    --sidebar-border: 224 16% 18%;
+    --sidebar-ring: 171 77% 64%;
   }
 }
 
@@ -242,4 +242,19 @@
     opacity: 0;
     transform: translateY(-4px) scale(0.96);
   }
+}
+
+/* Smooth circular reveal for theme / dark mode switch */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }

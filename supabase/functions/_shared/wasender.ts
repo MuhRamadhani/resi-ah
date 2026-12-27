@@ -329,17 +329,30 @@ export function setGroupAnnounce(groupJid: string, announce: boolean) {
 // WasenderAPI mengirim header X-Webhook-Signature berisi secret plain-text
 //////////////////////////////////////////////////////
 
+function timingSafeCompare(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.length; i++) {
+    diff |= ab[i] ^ bb[i];
+  }
+  return diff === 0;
+}
+
 export async function verifySignature(
   _rawBody: string,
   signatureHeader: string | null,
 ): Promise<boolean> {
   const secret = getWebhookSecret();
 
-  // Jika WASENDER_WEBHOOK_SECRET tidak diset → terima semua (untuk testing)
-  if (!secret) return true;
+  if (!secret) {
+    console.error("[webhook] WASENDER_WEBHOOK_SECRET belum dikonfigurasi");
+    return false;
+  }
 
   if (!signatureHeader) return false;
 
-  // Simple string comparison — Wasender pakai plain secret, bukan HMAC
-  return signatureHeader.trim() === secret;
+  return timingSafeCompare(signatureHeader.trim(), secret);
 }

@@ -1,34 +1,59 @@
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
-import { Palette, Check, RotateCcw } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Palette, Check, Plus, X, RotateCcw } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
-  DEFAULT_THEME_ACCENT,
-  THEME_ACCENT_PRESETS,
+  DEFAULT_THEME_PRESET_ID,
+  THEME_PRESETS,
   getSavedThemeAccent,
+  getSavedThemePresetId,
   normalizeHex,
   resetThemeAccent,
   setThemeAccent,
+  setThemePreset,
 } from "@/lib/themeAccent";
 
 export default function ThemeCustomizer() {
+  const [presetId, setPresetId] = useState<string>(() => getSavedThemePresetId());
   const [accent, setAccent] = useState<string>(() => getSavedThemeAccent());
   const [hexDraft, setHexDraft] = useState<string>(() => getSavedThemeAccent());
+  const [showCustom, setShowCustom] = useState(false);
 
   useEffect(() => {
     const sync = (e: Event) => {
-      const next = (e as CustomEvent<string>).detail || getSavedThemeAccent();
-      setAccent(next);
-      setHexDraft(next);
+      const detail = (e as CustomEvent<{ presetId?: string; hex?: string } | string>).detail;
+      if (detail && typeof detail === "object") {
+        setPresetId(detail.presetId || getSavedThemePresetId());
+        if (detail.hex) {
+          setAccent(detail.hex);
+          setHexDraft(detail.hex);
+        }
+      } else {
+        setPresetId(getSavedThemePresetId());
+        const nextHex = typeof detail === "string" ? detail : getSavedThemeAccent();
+        setAccent(nextHex);
+        setHexDraft(nextHex);
+      }
     };
     window.addEventListener("theme-accent-change", sync);
     return () => window.removeEventListener("theme-accent-change", sync);
   }, []);
 
-  const handleSelect = (hex: string) => {
+  const handleSelectPreset = (id: string, e: React.MouseEvent<HTMLButtonElement>) => {
+    const preset = THEME_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    setPresetId(preset.id);
+    setAccent(preset.primaryHex);
+    setHexDraft(preset.primaryHex);
+    setShowCustom(false);
+    setThemePreset(preset.id, e.currentTarget);
+  };
+
+  const handleSelectCustom = (hex: string) => {
     const normalized = normalizeHex(hex);
+    setPresetId("custom");
     setAccent(normalized);
     setHexDraft(normalized);
     setThemeAccent(normalized);
@@ -38,16 +63,13 @@ export default function ThemeCustomizer() {
     setHexDraft(val);
     if (/^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.test(val.trim())) {
       const withHash = val.trim().startsWith("#") ? val.trim() : `#${val.trim()}`;
-      const normalized = normalizeHex(withHash);
-      setAccent(normalized);
-      setThemeAccent(normalized);
+      handleSelectCustom(withHash);
     }
   };
 
   const handleReset = () => {
-    setAccent(DEFAULT_THEME_ACCENT);
-    setHexDraft(DEFAULT_THEME_ACCENT);
     resetThemeAccent();
+    setShowCustom(false);
   };
 
   return (
@@ -57,8 +79,8 @@ export default function ThemeCustomizer() {
           type="button"
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.93 }}
-          aria-label="Ubah warna tema"
-          title="Custom warna tema"
+          aria-label="Pilihan tema"
+          title="Pilihan tema"
           className="relative inline-flex items-center justify-center w-9 h-9 rounded-xl border border-border bg-secondary/75 hover:bg-secondary text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
         >
           <Palette className="w-4 h-4 text-primary" />
@@ -72,76 +94,137 @@ export default function ThemeCustomizer() {
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="w-64 p-3.5 rounded-2xl border border-border bg-popover text-popover-foreground shadow-xl"
+        className="w-[332px] sm:w-[360px] p-4 rounded-2xl border border-border bg-popover text-popover-foreground shadow-xl"
       >
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <h3 className="text-xs font-bold text-foreground">Warna Tema</h3>
-            <p className="text-[11px] text-muted-foreground">Mengubah tombol, latar &amp; aksen</p>
-          </div>
-          {accent !== DEFAULT_THEME_ACCENT && (
-            <Button
+        {/* Header */}
+        <div className="flex items-center justify-between gap-2 mb-3.5">
+          <h3 className="text-sm font-bold text-foreground tracking-tight">Pilihan Tema</h3>
+          <div className="flex items-center gap-1.5">
+            {presetId !== DEFAULT_THEME_PRESET_ID && (
+              <button
+                type="button"
+                onClick={handleReset}
+                title="Reset ke tema default"
+                aria-label="Reset tema"
+                className="inline-flex items-center justify-center w-7 h-7 rounded-full border border-border text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
               type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleReset}
-              className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground gap-1 rounded-lg"
+              onClick={() => setShowCustom((prev) => !prev)}
+              className="inline-flex items-center gap-1 h-7 px-3 rounded-full border border-primary/25 bg-accent/70 hover:bg-accent text-accent-foreground text-xs font-semibold transition-colors"
             >
-              <RotateCcw className="w-3 h-3" />
-              Reset
-            </Button>
-          )}
+              {showCustom ? (
+                <>
+                  <X className="w-3 h-3" />
+                  <span>Tutup</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3 h-3" />
+                  <span>Buat Tema</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
-        {/* Curated preset swatches */}
-        <div className="grid grid-cols-7 gap-1.5 mb-3.5">
-          {THEME_ACCENT_PRESETS.map((preset) => {
-            const active = accent === preset.hex;
+        {/* Custom color drawer */}
+        <AnimatePresence initial={false}>
+          {showCustom && (
+            <motion.div
+              key="custom-theme-panel"
+              initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+              animate={{ opacity: 1, height: "auto", marginBottom: 12 }}
+              exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="p-3 rounded-xl border border-border bg-secondary/50 space-y-2">
+                <p className="text-[11px] font-semibold text-foreground">
+                  Warna Tema Kustom
+                </p>
+                <div className="flex items-center gap-2">
+                  <label
+                    className="relative w-9 h-9 rounded-xl border border-border overflow-hidden cursor-pointer shrink-0 shadow-sm"
+                    style={{ backgroundColor: accent }}
+                    title="Pilih warna kustom"
+                  >
+                    <input
+                      type="color"
+                      value={accent}
+                      onChange={(e) => handleSelectCustom(e.target.value)}
+                      aria-label="Pilih warna kustom"
+                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                    />
+                  </label>
+                  <Input
+                    value={hexDraft}
+                    onChange={(e) => handleHexInput(e.target.value)}
+                    placeholder="#0f766e"
+                    maxLength={7}
+                    className="h-9 rounded-xl font-mono text-xs bg-card border-border uppercase"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => handleSelectCustom(hexDraft)}
+                    className="h-9 px-3 rounded-xl text-xs font-semibold shrink-0"
+                  >
+                    Pakai
+                  </Button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* 2-column preset card grid */}
+        <div className="grid grid-cols-2 gap-2.5 max-h-[360px] overflow-y-auto pr-0.5">
+          {THEME_PRESETS.map((preset) => {
+            const active = presetId === preset.id;
             return (
               <button
                 key={preset.id}
                 type="button"
-                onClick={() => handleSelect(preset.hex)}
-                title={preset.label}
-                aria-label={`Pilih warna ${preset.label}`}
-                className={`relative h-7 w-7 rounded-lg flex items-center justify-center transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  active ? "ring-2 ring-offset-2 ring-offset-popover ring-foreground/60 scale-105" : ""
+                onClick={(e) => handleSelectPreset(preset.id, e)}
+                aria-pressed={active}
+                className={`group text-left p-3 rounded-2xl border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  active
+                    ? "border-2 border-primary bg-accent/60 shadow-sm"
+                    : "border border-border bg-secondary/45 hover:bg-secondary/80 hover:border-primary/40"
                 }`}
-                style={{ backgroundColor: preset.hex }}
               >
-                {active && <Check className="w-3.5 h-3.5 text-white drop-shadow" strokeWidth={3} />}
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center">
+                    {preset.swatches.map((swatch, idx) => (
+                      <span
+                        key={`${preset.id}-${idx}`}
+                        className={`w-5 h-5 rounded-full border border-black/15 dark:border-white/15 shrink-0 ${
+                          idx > 0 ? "-ml-1.5" : ""
+                        }`}
+                        style={{ backgroundColor: swatch }}
+                        aria-hidden="true"
+                      />
+                    ))}
+                  </div>
+                  {active && (
+                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary text-primary-foreground shrink-0">
+                      <Check className="w-3 h-3" strokeWidth={3} />
+                    </span>
+                  )}
+                </div>
+                <p className="text-[12.5px] font-bold text-foreground leading-tight truncate">
+                  {preset.label}
+                </p>
+                <p className="text-[11px] text-muted-foreground leading-snug mt-0.5 truncate">
+                  {preset.subtitle}
+                </p>
               </button>
             );
           })}
-        </div>
-
-        {/* Custom color picker + hex code */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-medium text-muted-foreground block">
-            Pilih warna bebas (Custom)
-          </label>
-          <div className="flex items-center gap-2">
-            <label
-              className="relative w-9 h-9 rounded-xl border border-border overflow-hidden cursor-pointer shrink-0 shadow-sm"
-              style={{ backgroundColor: accent }}
-              title="Buka pemilih warna"
-            >
-              <input
-                type="color"
-                value={accent}
-                onChange={(e) => handleSelect(e.target.value)}
-                aria-label="Pilih warna kustom"
-                className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-              />
-            </label>
-            <Input
-              value={hexDraft}
-              onChange={(e) => handleHexInput(e.target.value)}
-              placeholder="#0f766e"
-              maxLength={7}
-              className="h-9 rounded-xl font-mono text-xs bg-secondary/60 border-border uppercase"
-            />
-          </div>
         </div>
       </PopoverContent>
     </Popover>

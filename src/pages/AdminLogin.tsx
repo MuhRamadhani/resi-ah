@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -37,13 +37,47 @@ const highlights = [
   },
 ];
 
+function getSafeAdminRedirect(state: unknown): string {
+  const from = (state as { from?: { pathname?: string } } | null)?.from?.pathname;
+  if (
+    typeof from === "string" &&
+    from.startsWith("/admin/") &&
+    !from.startsWith("/admin/login") &&
+    !from.includes("\\") &&
+    !from.includes("://")
+  ) {
+    return from;
+  }
+  return "/admin/dashboard";
+}
+
 const AdminLogin = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!active || !session?.user?.id) return;
+      const { data: roleData } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", session.user.id)
+        .eq("role", "admin")
+        .maybeSingle();
+      if (active && roleData) {
+        navigate(getSafeAdminRedirect(location.state), { replace: true });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [navigate, location.state]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,7 +106,7 @@ const AdminLogin = () => {
         return;
       }
 
-      navigate("/admin/dashboard");
+      navigate(getSafeAdminRedirect(location.state), { replace: true });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       toast({ title: "Login gagal", description: message, variant: "destructive" });

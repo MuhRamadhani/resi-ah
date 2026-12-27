@@ -188,7 +188,15 @@ function parseBank(text: string): string | null {
     const re = new RegExp(`\\b${alias.replace(/\s+/g, "\\s*")}\\b`, "i");
     if (re.test(lower)) return canonical;
   }
-  const words = lower.split(/[^a-z]+/).filter((w) => w.length >= 3);
+  const FUZZY_STOPWORDS = new Set([
+    "data", "nama", "note", "hari", "dari", "bank", "info", "saja", "lunas",
+    "done", "aman", "batal", "pada", "total", "admin", "potget", "fullget",
+    "potlun", "opslun", "kloter", "link", "date", "time", "spam", "kode",
+    "dpa", "dp", "minus", "plus", "sisa", "denda", "kurang", "lebih", "saldo",
+    "day", "days", "bunga", "bayar", "refund", "bonus", "cicil", "slot", "late",
+    "get", "dan", "ada", "bisa", "nya", "ket", "tgl", "jam", "ref", "non",
+  ]);
+  const words = lower.split(/[^a-z]+/).filter((w) => w.length >= 3 && !FUZZY_STOPWORDS.has(w));
   const candidates: { name: string; canonical: string }[] = [
     ...ALL_METHODS.map((n) => ({ name: n.toLowerCase(), canonical: n })),
     ...Object.entries(BANK_ALIASES).map(([a, c]) => ({ name: a, canonical: c })),
@@ -230,19 +238,205 @@ function preprocessInput(text: string): string {
 }
 
 function cleanName(s: string): string {
-  return s.replace(/^a\.?\s*n\.?\s*/i, "").replace(/[,;:\.\*]+$/g, "").trim();
+  return s
+    // Jangan potong awal kata seperti "Anisa" atau "Andi"
+    .replace(/^(?:atas\s+nama|a\/n|a\.\s*n\.?|a\s+n\.?)\s*[:\-]?\s*/i, "")
+    .replace(/^an(?:\s+|[:\.]+)\s*/i, "")
+    .replace(/^[\-\/|,;:\.\s]+/, "")
+    .replace(/[,;:\.\*\-\/]+$/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+const BANK_STRIP_PATTERNS: RegExp[] = [
+  ...Object.keys(BANK_ALIASES),
+  ...ALL_METHODS.map((m) => m.toLowerCase()),
+]
+  .filter((v, i, arr) => arr.indexOf(v) === i)
+  .sort((a, b) => b.length - a.length)
+  .map((name) => {
+    const escaped = name
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\s+/g, "\\s*");
+    return new RegExp(`(?:\\bbank\\s+)?\\b${escaped}\\b`, "gi");
+  });
+
+const MONTH_WORD_RE =
+  /\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|jan|feb|mar|apr|jun|jul|agu|agt|sep|okt|nov|des)\b/i;
+
+const META_LABEL_RE =
+  /^\s*(?:cc|data|sp|note|catatan|total(?:\s*get)?|pot\s*get|potongan|pot\w*|ops\w*|admin(?:\s*bank)?|get\s*ke|status|tgl|tanggal|jam|ket(?:erangan)?|ref|bukti|resi|info|nb|ps|dpa\d*|dp\d*|minus|plus|sisa|lebih|kurang|saldo|denda|fee|bunga|cicilan|cicil|angsuran|setoran|turslot|bayar|kembali|refund|bon|kasbon|titipan|tagihan|piutang|hutang|utang|biaya|lainnya|nominal|jumlah|rp|format|late|terlambat|reward|cashback|bonus|slot|tenor|jp|kloter)\b/i;
+
+const EXPLICIT_NAME_LABEL_RE =
+  /^\s*(?:nama(?:\s+rek(?:ening)?|\s+penerima)?|atas\s+nama|a\/n|a\.\s*n\.?|an)\s*[:;]/i;
+
+const EXPLICIT_ACCOUNT_LABEL_RE =
+  /^\s*(?:no\.?\s*rek(?:ening)?|norek|rekening|no\.?\s*hp|nomor|no|jenis\s*bank|bank|via|pakai|payment|pembayaran)\s*[:;]/i;
+
+const BOGUS_NAME_RE =
+  /^\s*(?:dpa\d*|dp\d*|minus|plus|sisa|lebih|kurang|saldo|denda|fee|bunga|cicilan|angsuran|setoran|potget|pot\s*get|potlun|opslun|fullget|total\s*get|admin\s*bank|turslot|refund|cashback|bonus|note|data|sp|cc)(?:\b|\d)/i;
+
+const NAME_FILLER_WORDS = new Set([
+  "bank", "rek", "rekening", "norek", "no", "nomor", "via", "pakai", "ke",
+  "an", "a", "n", "atas", "nama", "transfer", "tf", "trf", "lunas", "fullget",
+  "potlun", "opslun", "payment", "pembayaran", "masuk", "pending", "approved",
+  "dpa", "dp", "minus", "plus", "sisa", "lebih", "kurang", "saldo", "denda",
+  "fee", "bunga", "cicil", "cicilan", "potget", "admin", "total", "note", "data",
+  "sp", "cc", "refund", "bonus", "cashback", "bayar", "setoran", "angsuran",
+]);
+
+function stripBankTokens(line: string): string {
+  let out = line;
+  for (const re of BANK_STRIP_PATTERNS) {
+    out = out.replace(re, " ");
+  }
+  out = out.replace(/\bbank\b/gi, " ");
+  return out.replace(/\s{2,}/g, " ").trim();
+}
+
+function isMetadataLineForAccount(rawLine: string): boolean {
+  const ln = rawLine.trim();
+  if (!ln) return true;
+  if (ln.includes("@")) return true;
+  if (/^K?\.?\s*AH\s*\d+/i.test(ln)) return true;
+  if (/^[\d\s.,kK]+\/\s*\d*\s*(?:day|minggu|week|bulan|hari)\b/i.test(ln)) return true;
+  if (/^\d{1,2}\s+[A-Za-z]+\s+\d{4}\b/.test(ln) && MONTH_WORD_RE.test(ln)) return true;
+  if (/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(ln)) return true;
+  if (META_LABEL_RE.test(ln)) {
+    if (/[:;=]/.test(ln) || /[-+]?\s*\(?-?\d[\d.,]*\)?/.test(ln) || /^(?:dpa\d*|dp\d*|minus|plus|sisa|denda|data|sp|cc|note|potget|admin\s*bank|total\s*get)\s*[-–—]?$/i.test(ln)) {
+      return true;
+    }
+  }
+  if (/^[^:\n;]{1,24}\s*[:;]\s*/.test(ln) && !EXPLICIT_NAME_LABEL_RE.test(ln) && !EXPLICIT_ACCOUNT_LABEL_RE.test(ln)) {
+    return true;
+  }
+  if (!/[a-zA-Z0-9]/.test(ln)) return true;
+  return false;
+}
+
+function findUnlabeledAccountNumber(line: string): { digits: string; rawMatch: string } | null {
+  const matches = line.matchAll(/(?<!\d)(?:\+?\d[\d\s\-]{6,22}\d)(?!\d)/g);
+  for (const m of matches) {
+    const rawMatch = m[0];
+    // Abaikan nominal rupiah seperti 100.000 atau 1.500.000
+    if (/^\d{1,3}(?:\.\d{3})+$/.test(rawMatch.trim())) continue;
+    const digits = rawMatch.replace(/\D/g, "");
+    if (digits.length >= 8 && digits.length <= 18) {
+      return { digits, rawMatch };
+    }
+  }
+  return null;
+}
+
+function extractNameCandidateFromLine(line: string, matchedNumRaw?: string): string {
+  let working = line.replace(
+    /^\s*(?:nama(?:\s+rek(?:ening)?|\s+penerima)?|jenis\s*bank|bank|via|pakai|rek(?:ening)?|no\.?\s*rek(?:ening)?|norek|no\.?\s*hp|nomor|no)\s*[:;]\s*/i,
+    ""
+  );
+  if (matchedNumRaw) {
+    working = working.replace(matchedNumRaw, " ");
+  } else {
+    working = working.replace(/(?<!\d)(?:\+?\d[\d\s\-]{6,22}\d)(?!\d)/g, " ");
+  }
+  working = working.replace(/[^\p{L}\p{N}\s'.\-\/]/gu, " ");
+  working = stripBankTokens(working);
+  working = cleanName(working);
+  const letters = working.match(/\p{L}/gu) || [];
+  if (letters.length < 2) return "";
+  if (BOGUS_NAME_RE.test(working)) return "";
+  const words = working
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-z]/g, ""))
+    .filter(Boolean);
+  if (words.length === 0 || words.every((w) => NAME_FILLER_WORDS.has(w))) return "";
+  if (MONTH_WORD_RE.test(working) && /\b20\d{2}\b/.test(line)) return "";
+  return working;
+}
+
+function lineHasBank(line: string): boolean {
+  const lower = line.toLowerCase();
+  for (const alias of Object.keys(BANK_ALIASES)) {
+    const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
+    if (new RegExp(`\\b${escaped}\\b`, "i").test(lower)) return true;
+  }
+  for (const m of ALL_METHODS) {
+    const escaped = m.toLowerCase().replace(/\s+/g, "\\s*");
+    if (new RegExp(`\\b${escaped}\\b`, "i").test(lower)) return true;
+  }
+  return false;
+}
+
+function extractUnlabeledAccountFallback(
+  text: string,
+  existingNoRek: string,
+  existingNamaRek: string
+): { noRek: string; namaRek: string } {
+  const lines = text.split(/\r?\n/);
+  const candidates: {
+    idx: number;
+    num: { digits: string; rawMatch: string } | null;
+    hasBank: boolean;
+    name: string;
+  }[] = [];
+
+  lines.forEach((ln, idx) => {
+    const trimmed = ln.trim();
+    if (isMetadataLineForAccount(trimmed)) return;
+    const num = findUnlabeledAccountNumber(trimmed);
+    const hasBank = lineHasBank(trimmed);
+    const strippedOnly = stripBankTokens(trimmed).replace(/[^a-zA-Z0-9]/g, "");
+    const name = strippedOnly.length === 0 ? "" : extractNameCandidateFromLine(trimmed, num?.rawMatch);
+    candidates.push({ idx, num, hasBank, name });
+  });
+
+  let noRek = existingNoRek;
+  let anchorIdx = -1;
+  if (!noRek) {
+    const withNum = candidates.find((c) => c.num);
+    if (withNum && withNum.num) {
+      noRek = withNum.num.digits;
+      anchorIdx = withNum.idx;
+    }
+  } else {
+    const match = candidates.find((c) => c.num?.digits === noRek);
+    if (match) anchorIdx = match.idx;
+  }
+
+  if (anchorIdx === -1) {
+    const bankLine = candidates.find((c) => c.hasBank);
+    if (bankLine) anchorIdx = bankLine.idx;
+  }
+
+  let namaRek = existingNamaRek;
+  if (!namaRek) {
+    const sameLine = anchorIdx !== -1 ? candidates.find((c) => c.idx === anchorIdx && c.name) : undefined;
+    if (sameLine) {
+      namaRek = sameLine.name;
+    } else {
+      const nameCandidates = candidates.filter((c) => c.name);
+      if (nameCandidates.length > 0) {
+        if (anchorIdx !== -1) {
+          nameCandidates.sort((a, b) => Math.abs(a.idx - anchorIdx) - Math.abs(b.idx - anchorIdx));
+        }
+        namaRek = nameCandidates[0].name;
+      }
+    }
+  }
+
+  return { noRek, namaRek };
 }
 
 function parseNamaRek(text: string): string {
   const lines = text.split(/\r?\n/);
   for (const ln of lines) {
-    const m = ln.match(/^\s*nama\s*[:;]?\s*(.+?)\s*$/i);
+    const m = ln.match(/^\s*(?:nama(?:\s+rek(?:ening)?|\s+penerima)?|atas\s+nama|a\/n|a\.\s*n\.?)\s*[:;]?\s*(.+?)\s*$/i);
     if (!m) continue;
     let val = m[1].trim();
     if (!val) continue;
     val = val.replace(/^(rek(?:ening)?|penerima)\s*[:;]?\s*/i, "");
     val = cleanName(val);
-    if (val) return val;
+    if (val && /[a-zA-Z]{2,}/.test(val)) return val;
   }
   return "";
 }
@@ -255,7 +449,7 @@ function parseNoRek(text: string): string {
     const m = ln.match(labelRe);
     if (!m) continue;
     const digits = m[1].replace(/\D/g, "");
-    if (digits.length >= 6) return digits;
+    if (digits.length >= 6 && digits.length <= 18) return digits;
   }
   // Fallback inline regex
   const labels = [
@@ -267,7 +461,7 @@ function parseNoRek(text: string): string {
     const m = text.match(re);
     if (!m) continue;
     const digits = m[1].replace(/\D/g, "");
-    if (digits.length >= 6) return digits;
+    if (digits.length >= 6 && digits.length <= 18) return digits;
   }
   return "";
 }
@@ -349,6 +543,11 @@ export function parseBulkPayment(text: string, mentionedJids: string[] = []): Pa
     let bank = parseBank(block);
     let namaRek = parseNamaRek(block);
     let noRek = parseNoRek(block);
+    if (!noRek || !namaRek) {
+      const fb = extractUnlabeledAccountFallback(block, noRek, namaRek);
+      if (!noRek && fb.noRek) noRek = fb.noRek;
+      if (!namaRek && fb.namaRek) namaRek = fb.namaRek;
+    }
     const note = parseNote(block);
 
     // Tag member: strip baris CC terlebih dahulu, lalu cari baris yang dimulai @

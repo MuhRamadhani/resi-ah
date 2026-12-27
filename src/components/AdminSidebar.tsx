@@ -17,7 +17,10 @@ import {
   Bell,
   CheckCircle2,
   ArrowLeftRight,
+  LogOut,
+  Loader2,
 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import ThemeToggle from "./ThemeToggle";
 import ThemeCustomizer from "./ThemeCustomizer";
 import FullscreenToggle from "./FullscreenToggle";
@@ -84,6 +87,7 @@ const AdminSidebar = ({ variant = "desktop", onNavigate, persistent = false }: A
   const location = useLocation();
   const insideLayout = useInsideAdminLayout();
   const [autoMatchOpen, setAutoMatchOpen] = useState(true);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   if (variant === "desktop" && insideLayout && !persistent) {
     return null;
@@ -96,6 +100,17 @@ const AdminSidebar = ({ variant = "desktop", onNavigate, persistent = false }: A
   const go = (path: string) => {
     navigate(path);
     onNavigate?.();
+  };
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await supabase.auth.signOut();
+    } finally {
+      setLoggingOut(false);
+      onNavigate?.();
+      navigate("/admin/login", { replace: true });
+    }
   };
 
   const shellClass =
@@ -235,9 +250,9 @@ const AdminSidebar = ({ variant = "desktop", onNavigate, persistent = false }: A
         </div>
       </nav>
 
-      {/* Footer profile + fullscreen & theme switcher */}
+      {/* Footer profile + fullscreen, theme switcher & logout */}
       <div className="p-3 border-t border-sidebar-border">
-        <div className="p-2.5 rounded-2xl bg-secondary/70 border border-border/80 space-y-2">
+        <div className="p-2.5 rounded-2xl bg-secondary/70 border border-border/80 space-y-2 shadow-sm">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-primary/15 text-primary flex items-center justify-center font-bold text-xs shrink-0">
               AH
@@ -255,6 +270,20 @@ const AdminSidebar = ({ variant = "desktop", onNavigate, persistent = false }: A
               <ThemeToggle />
             </div>
           </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            aria-label="Logout dari dashboard"
+            className="w-full flex items-center justify-center gap-2 h-8 rounded-xl border border-destructive/20 bg-destructive/10 hover:bg-destructive/15 text-destructive text-xs font-semibold transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
+          >
+            {loggingOut ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <LogOut className="w-3.5 h-3.5" />
+            )}
+            <span>{loggingOut ? "Keluar..." : "Logout"}</span>
+          </button>
         </div>
       </div>
     </aside>
