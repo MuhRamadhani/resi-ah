@@ -993,12 +993,12 @@ export default function ParsePembayaran() {
                                 : <Copy className="w-2.5 h-2.5" />}
                             </span>
                           </div>
-                          <Badge className={`text-[9px] px-1.5 py-0 gap-0.5 border shrink-0 font-semibold ${
+                          <Badge variant="outline" className={`text-[9px] px-1.5 py-0 gap-0.5 border shrink-0 font-semibold transition-colors ${
                             isApproved
-                              ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25 hover:border-emerald-500/50"
                               : isPending
-                              ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
-                              : "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-400/30"
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/25 hover:border-amber-500/50"
+                              : "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-400/30 hover:bg-slate-500/20 hover:border-slate-400/50"
                           }`}>
                             {isApproved
                               ? <CheckCircle2 className="w-2.5 h-2.5" />
@@ -1008,7 +1008,7 @@ export default function ParsePembayaran() {
                             {isApproved ? "Approved" : isPending ? "Pending" : "Menunggu"}
                           </Badge>
                           {entry.bank && (
-                            <Badge className="text-[9px] bg-primary/10 text-primary border border-primary/25 px-1.5 py-0 shrink-0 font-semibold">
+                            <Badge variant="outline" className="text-[9px] bg-primary/10 text-primary border border-primary/25 px-1.5 py-0 shrink-0 font-semibold hover:bg-primary/20 hover:border-primary/45 transition-colors">
                               {entry.bank}
                             </Badge>
                           )}
@@ -1087,7 +1087,7 @@ export default function ParsePembayaran() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="text-amber-700 dark:text-amber-300 hover:text-amber-700 hover:bg-amber-500/12 h-6 px-1.5 gap-1 text-[11px] font-semibold rounded-md"
+                                className="text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-amber-200 hover:bg-amber-500/15 dark:hover:bg-amber-500/20 transition-colors h-6 px-1.5 gap-1 text-[11px] font-semibold rounded-md"
                                 onClick={() => handlePending(entry)}
                                 disabled={pendingAction === entry.id || approving === entry.id}
                                 title={
@@ -1444,19 +1444,19 @@ export default function ParsePembayaran() {
                             {groupName(rawModalEntry)}
                           </span>
                           {rawModalEntry.bank && (
-                            <Badge className="text-[10px] bg-primary/12 text-primary border border-primary/25 px-1.5 py-0 font-semibold">
+                            <Badge variant="outline" className="text-[10px] bg-primary/15 text-primary border border-primary/25 px-1.5 py-0 font-semibold hover:bg-primary/25 hover:border-primary/45 transition-colors">
                               {rawModalEntry.bank}
                             </Badge>
                           )}
                           {(() => {
                             const modalStatus = getEntryStatus(rawModalEntry);
                             return (
-                              <Badge className={`text-[10px] px-1.5 py-0 font-semibold border ${
+                              <Badge variant="outline" className={`text-[10px] px-1.5 py-0 font-semibold border transition-colors ${
                                 modalStatus === "approved"
-                                  ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 hover:bg-emerald-500/25 hover:border-emerald-500/50"
                                   : modalStatus === "pending"
-                                  ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25"
-                                  : "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-400/25"
+                                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25 hover:bg-amber-500/25 hover:border-amber-500/50"
+                                  : "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-400/25 hover:bg-slate-500/20 hover:border-slate-400/50"
                               }`}>
                                 {modalStatus === "approved" ? "Approved" : modalStatus === "pending" ? "Pending" : "Menunggu"}
                               </Badge>
@@ -1612,10 +1612,11 @@ export default function ParsePembayaran() {
                         </div>
                         {wlMatch ? (
                           <Badge
-                            className={`shrink-0 self-start sm:self-auto h-7 px-2.5 gap-1 border text-[11px] font-semibold ${
+                            variant="outline"
+                            className={`shrink-0 self-start sm:self-auto h-7 px-2.5 gap-1 border text-[11px] font-semibold transition-colors ${
                               (wlMatch.category || "500k+") === "500k+"
-                                ? "bg-primary/12 text-primary border-primary/25"
-                                : "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25"
+                                ? "bg-primary/15 text-primary border-primary/25 hover:bg-primary/25 hover:border-primary/45"
+                                : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25 hover:bg-amber-500/25 hover:border-amber-500/50"
                             }`}
                           >
                             <ShieldCheck className="w-3.5 h-3.5" />

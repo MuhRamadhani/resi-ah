@@ -910,9 +910,9 @@ const AdminDashboard = () => {
   // --- Helpers ---
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case "Approved": return <Badge className="h-[22px] px-2 py-0 inline-flex items-center rounded-md text-[10.5px] font-semibold whitespace-nowrap bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">Approved</Badge>;
-      case "Rejected": return <Badge className="h-[22px] px-2 py-0 inline-flex items-center rounded-md text-[10.5px] font-semibold whitespace-nowrap bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/30">Rejected</Badge>;
-      default: return <Badge className="h-[22px] px-2 py-0 inline-flex items-center rounded-md text-[10.5px] font-semibold whitespace-nowrap bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/30">Pending</Badge>;
+      case "Approved": return <Badge variant="outline" className="h-[22px] px-2 py-0 inline-flex items-center rounded-md text-[10.5px] font-semibold whitespace-nowrap bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 hover:border-emerald-500/50 transition-colors">Approved</Badge>;
+      case "Rejected": return <Badge variant="outline" className="h-[22px] px-2 py-0 inline-flex items-center rounded-md text-[10.5px] font-semibold whitespace-nowrap bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 hover:border-rose-500/50 transition-colors">Rejected</Badge>;
+      default: return <Badge variant="outline" className="h-[22px] px-2 py-0 inline-flex items-center rounded-md text-[10.5px] font-semibold whitespace-nowrap bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 hover:border-amber-500/50 transition-colors">Pending</Badge>;
     }
   };
 
