@@ -86,12 +86,19 @@ serve(async (req) => {
     // dihapus admin. Wasender DELETE /api/messages/{msgId} butuh ID numerik ini.
     const approvedAt = new Date().toISOString();
     const msgId = result.data?.data?.msgId ?? result.data?.msgId ?? null;
-    await supabase
+    const { error: updErr } = await supabase
       .from("payment_entries")
-      .update({ approved_at: approvedAt, approved_msg_id: msgId })
+      .update({ approved_at: approvedAt, approved_msg_id: msgId, pending_at: null })
       .eq("id", entry_id);
 
-    return new Response(JSON.stringify({ success: true, approved_at: approvedAt }), {
+    if (updErr && (updErr.code === "42703" || String(updErr.message || "").includes("pending_at"))) {
+      await supabase
+        .from("payment_entries")
+        .update({ approved_at: approvedAt, approved_msg_id: msgId })
+        .eq("id", entry_id);
+    }
+
+    return new Response(JSON.stringify({ success: true, approved_at: approvedAt, approved_msg_id: msgId }), {
       status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {

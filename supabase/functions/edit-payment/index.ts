@@ -158,10 +158,16 @@ serve(async (req) => {
       const result = await wasenderRequest("/api/send-message", "POST", payload);
       if (result.ok) {
         const msgId = result.data?.data?.msgId ?? result.data?.msgId ?? null;
-        await supabase
+        const { error: apprUpdErr } = await supabase
           .from("payment_entries")
-          .update({ approved_at: new Date().toISOString(), approved_msg_id: msgId })
+          .update({ approved_at: new Date().toISOString(), approved_msg_id: msgId, pending_at: null })
           .eq("id", entry_id);
+        if (apprUpdErr && (apprUpdErr.code === "42703" || String(apprUpdErr.message || "").includes("pending_at"))) {
+          await supabase
+            .from("payment_entries")
+            .update({ approved_at: new Date().toISOString(), approved_msg_id: msgId })
+            .eq("id", entry_id);
+        }
         action = "approved";
       } else {
         warning = "Perubahan tersimpan, tapi pesan Approved gagal dikirim.";

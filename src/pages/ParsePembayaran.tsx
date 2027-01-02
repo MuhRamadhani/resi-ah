@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import {
   AlertTriangle, RefreshCw, Search, X,
   Trash2, Plus, ShieldCheck, Smartphone, Copy, Check, ChevronRight, SendHorizonal,
-  Clock, CheckCircle2, Pencil, ArrowDownWideNarrow, ArrowUpNarrowWide, ClipboardList,
+  Clock, CheckCircle2, Hourglass, Pencil, ArrowDownWideNarrow, ArrowUpNarrowWide, ClipboardList,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
@@ -53,6 +53,15 @@ interface PaymentEntry {
   created_at: string;
   approved_at: string | null;
   approved_msg_id: number | null;
+  pending_at?: string | null;
+}
+
+type PaymentStatus = "waiting" | "pending" | "approved";
+
+function getEntryStatus(entry: Pick<PaymentEntry, "approved_at" | "pending_at">): PaymentStatus {
+  if (entry.approved_at) return "approved";
+  if (entry.pending_at) return "pending";
+  return "waiting";
 }
 
 function toNum(v: number | string | null | undefined): number {
@@ -108,6 +117,7 @@ export default function ParsePembayaran() {
   const [mobileView, setMobileView] = useState<"payment" | "whitelist">("payment");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [approving, setApproving] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
   const [copiedGroup, setCopiedGroup] = useState<string | null>(null);
   const [copiedRaw, setCopiedRaw] = useState<string | null>(null);
@@ -124,8 +134,8 @@ export default function ParsePembayaran() {
   const [quickWlAdding, setQuickWlAdding] = useState<string | null>(null);
   // Sort berdasarkan total_get. null = urutan default (terbaru dulu).
   const [sortTotal, setSortTotal] = useState<"desc" | "asc" | null>(null);
-  // Sort berdasarkan status: null = semua, "pending" = pending dulu, "approved" = approved dulu.
-  const [sortStatus, setSortStatus] = useState<"pending" | "approved" | null>(null);
+  // Sort berdasarkan status: null = semua, "waiting" = Menunggu dulu, "pending" = Pending dulu, "approved" = Approved dulu.
+  const [sortStatus, setSortStatus] = useState<PaymentStatus | null>(null);
   const [deletingApproved, setDeletingApproved] = useState(false);
   const [copiedBulk, setCopiedBulk] = useState(false);
   // Konfirmasi hapus: { ids, label } — null berarti dialog tertutup
@@ -328,22 +338,15 @@ export default function ParsePembayaran() {
 
   // Sort by total_get dan/atau status.
   const filtered = (() => {
-    let result = [...searched];
-    // Terapkan sort status dulu (Pending di atas / Approved di atas)
+    const result = [...searched];
+    // Terapkan sort status dulu
     if (sortStatus) {
-      result.sort((a, b) => {
-        const aApproved = !!a.approved_at;
-        const bApproved = !!b.approved_at;
-        if (sortStatus === "pending") {
-          // Pending (tidak approved) dulu
-          if (aApproved === bApproved) return 0;
-          return aApproved ? 1 : -1;
-        } else {
-          // Approved dulu
-          if (aApproved === bApproved) return 0;
-          return aApproved ? -1 : 1;
-        }
-      });
+      const rank = (s: PaymentStatus) => {
+        if (sortStatus === "waiting") return s === "waiting" ? 0 : s === "pending" ? 1 : 2;
+        if (sortStatus === "pending") return s === "pending" ? 0 : s === "waiting" ? 1 : 2;
+        return s === "approved" ? 0 : s === "pending" ? 1 : 2;
+      };
+      result.sort((a, b) => rank(getEntryStatus(a)) - rank(getEntryStatus(b)));
     }
     // Terapkan sort total_get jika aktif
     if (sortTotal) {
@@ -393,7 +396,7 @@ export default function ParsePembayaran() {
   const handleDeleteAllApproved = () => {
     const approvedIds = entries.filter(e => !!e.approved_at).map(e => e.id);
     if (approvedIds.length === 0) {
-      toast({ title: "Tidak ada entri Approved", description: "Semua entri masih Pending.", variant: "destructive" });
+      toast({ title: "Tidak ada entri Approved", description: "Belum ada entri yang disetujui.", variant: "destructive" });
       return;
     }
     setConfirmDel({ ids: approvedIds, label: `${approvedIds.length} entri Approved` });
@@ -435,21 +438,70 @@ export default function ParsePembayaran() {
   const handleApprove = async (entry: PaymentEntry) => {
     setApproving(entry.id);
     try {
-      const { error } = await supabase.functions.invoke("approve-payment", {
+      const { data, error } = await supabase.functions.invoke("approve-payment", {
         body: { entry_id: entry.id },
       });
       if (error) {
         toast({ title: "Gagal kirim Approved", description: error.message, variant: "destructive" });
       } else {
         // Pesan terkirim — tandai Approved langsung tanpa menunggu refetch.
-        const now = new Date().toISOString();
-        setEntries(prev => prev.map(e => e.id === entry.id ? { ...e, approved_at: now } : e));
+        const now = data?.approved_at ?? new Date().toISOString();
+        const msgId = data?.approved_msg_id ?? entry.approved_msg_id ?? null;
+        setEntries(prev => prev.map(e => e.id === entry.id ? { ...e, approved_at: now, approved_msg_id: msgId, pending_at: null } : e));
+        setRawModalEntry(prev => prev && prev.id === entry.id ? { ...prev, approved_at: now, approved_msg_id: msgId, pending_at: null } : prev);
         toast({ title: "Pesan Approved terkirim", description: groupName(entry) });
       }
     } catch (e) {
       toast({ title: "Gagal kirim Approved", description: String(e), variant: "destructive" });
     }
     setApproving(null);
+  };
+
+  const handlePending = async (entry: PaymentEntry) => {
+    setPendingAction(entry.id);
+    try {
+      const { data, error } = await supabase.functions.invoke("pending-payment", {
+        body: { entry_id: entry.id },
+      });
+      if (error || !data?.success) {
+        toast({
+          title: "Gagal ubah ke Pending",
+          description: error?.message || data?.error || "Terjadi kesalahan",
+          variant: "destructive",
+        });
+      } else {
+        const pendingAt = data.pending_at ?? new Date().toISOString();
+        setEntries(prev => prev.map(e =>
+          e.id === entry.id
+            ? { ...e, approved_at: null, approved_msg_id: null, pending_at: pendingAt }
+            : e
+        ));
+        setRawModalEntry(prev =>
+          prev && prev.id === entry.id
+            ? { ...prev, approved_at: null, approved_msg_id: null, pending_at: pendingAt }
+            : prev
+        );
+        if (data.warning) {
+          toast({
+            title: data.revoked ? "Diubah ke Pending (ada catatan)" : "Status Pending (ada catatan)",
+            description: data.warning,
+          });
+        } else if (data.revoked) {
+          toast({
+            title: "Diubah ke Pending & Approved dihapus",
+            description: `${groupName(entry)} · React ⌛ terkirim`,
+          });
+        } else {
+          toast({
+            title: "Status Pending & react ⌛ terkirim",
+            description: groupName(entry),
+          });
+        }
+      }
+    } catch (e) {
+      toast({ title: "Gagal ubah ke Pending", description: String(e), variant: "destructive" });
+    }
+    setPendingAction(null);
   };
 
   const startEdit = (entry: PaymentEntry) => {
@@ -478,7 +530,7 @@ export default function ParsePembayaran() {
     return whitelist.find((w) => normalizePhoneLocal(w.phone) === norm) || null;
   };
 
-  const handleQuickWhitelist = async (entry: PaymentEntry) => {
+  const handleQuickWhitelist = async (entry: PaymentEntry, category: WlCategory) => {
     const phone = normalizePhoneLocal(entry.tag_phone);
     if (!phone) {
       toast({
@@ -496,11 +548,11 @@ export default function ParsePembayaran() {
       });
       return;
     }
-    setQuickWlAdding(entry.id);
+    setQuickWlAdding(`${entry.id}:${category}`);
     const label = entry.nama?.trim() || null;
     const { error } = await supabase
       .from("payment_whitelist")
-      .insert({ phone, label, category: "<500k" as WlCategory });
+      .insert({ phone, label, category });
     if (error) {
       toast({
         title: "Gagal menambahkan ke whitelist",
@@ -511,7 +563,7 @@ export default function ParsePembayaran() {
       await fetchWhitelist();
       toast({
         title: "Berhasil masuk Whitelist",
-        description: `${label || phone} (${phone}) | Kategori <500k`,
+        description: `${label || phone} (${phone}) | Kategori ${category}`,
       });
     }
     setQuickWlAdding(null);
@@ -571,6 +623,8 @@ export default function ParsePembayaran() {
           norek: nextNorek || null,
           note: nextNote || null,
           approved_at: nextApprovedAt,
+          ...(act === "approved" ? { pending_at: null } : {}),
+          ...(act === "revoked" ? { approved_msg_id: null } : {}),
         } : e;
 
         setEntries(prev => prev.map(patchEntry));
@@ -698,11 +752,12 @@ export default function ParsePembayaran() {
           </div>
 
           {/* Summary bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3">
             {[
               { label: "Total Entri", value: filtered.length, isMoney: false, color: "text-foreground" },
-              { label: "Approved", value: filtered.filter(e => e.approved_at).length, isMoney: false, color: "text-emerald-600 dark:text-emerald-400" },
-              { label: "Pending", value: filtered.filter(e => !e.approved_at).length, isMoney: false, color: "text-amber-600 dark:text-amber-400" },
+              { label: "Menunggu", value: filtered.filter(e => getEntryStatus(e) === "waiting").length, isMoney: false, color: "text-slate-600 dark:text-slate-300" },
+              { label: "Pending", value: filtered.filter(e => getEntryStatus(e) === "pending").length, isMoney: false, color: "text-amber-600 dark:text-amber-400" },
+              { label: "Approved", value: filtered.filter(e => getEntryStatus(e) === "approved").length, isMoney: false, color: "text-emerald-600 dark:text-emerald-400" },
               { label: "Total Nominal", value: totalNominal, isMoney: true, color: "text-primary" },
             ].map((s, idx) => (
               <motion.div
@@ -784,26 +839,30 @@ export default function ParsePembayaran() {
                       )}
                     </Button>
 
-                    {/* Sort Status: off → pending dulu → approved dulu → off */}
+                    {/* Sort Status: off → menunggu dulu → pending dulu → approved dulu → off */}
                     <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => setSortStatus(prev =>
-                        prev === null ? "pending" : prev === "pending" ? "approved" : null
+                        prev === null ? "waiting" : prev === "waiting" ? "pending" : prev === "pending" ? "approved" : null
                       )}
                       className={`h-8 px-2.5 gap-1.5 text-xs rounded-lg ${
-                        sortStatus === "pending"
+                        sortStatus === "waiting"
+                          ? "bg-slate-500/15 text-slate-700 dark:text-slate-200 hover:bg-slate-500/25"
+                          : sortStatus === "pending"
                           ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25"
                           : sortStatus === "approved"
                           ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
-                      title="Urutkan berdasarkan Status (Pending/Approved)"
+                      title="Urutkan berdasarkan Status (Menunggu / Pending / Approved)"
                     >
                       {sortStatus === "approved"
                         ? <CheckCircle2 className="w-3.5 h-3.5" />
+                        : sortStatus === "pending"
+                        ? <Hourglass className="w-3.5 h-3.5" />
                         : <Clock className="w-3.5 h-3.5" />}
-                      {sortStatus === "pending" ? "Pending" : sortStatus === "approved" ? "Approved" : "Status"}
+                      {sortStatus === "waiting" ? "Menunggu" : sortStatus === "pending" ? "Pending" : sortStatus === "approved" ? "Approved" : "Status"}
                       {sortStatus && (
                         <span className="text-[10px] opacity-70">dulu</span>
                       )}
@@ -876,7 +935,9 @@ export default function ParsePembayaran() {
                   {filtered.map(entry => {
                     const hasPhone = !!entry.tag_phone;
                     const tagDisplay = displayTagMember(entry);
-                    const isApproved = !!entry.approved_at;
+                    const status = getEntryStatus(entry);
+                    const isApproved = status === "approved";
+                    const isPending = status === "pending";
                     const rawOpen = rawModalEntry?.id === entry.id;
                     const isChecked = selected.has(entry.id);
                     const expanded = mobileExpanded === entry.id;
@@ -935,12 +996,16 @@ export default function ParsePembayaran() {
                           <Badge className={`text-[9px] px-1.5 py-0 gap-0.5 border shrink-0 font-semibold ${
                             isApproved
                               ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                              : "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                              : isPending
+                              ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                              : "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-400/30"
                           }`}>
                             {isApproved
                               ? <CheckCircle2 className="w-2.5 h-2.5" />
+                              : isPending
+                              ? <Hourglass className="w-2.5 h-2.5" />
                               : <Clock className="w-2.5 h-2.5" />}
-                            {isApproved ? "Approved" : "Pending"}
+                            {isApproved ? "Approved" : isPending ? "Pending" : "Menunggu"}
                           </Badge>
                           {entry.bank && (
                             <Badge className="text-[9px] bg-primary/10 text-primary border border-primary/25 px-1.5 py-0 shrink-0 font-semibold">
@@ -1022,9 +1087,24 @@ export default function ParsePembayaran() {
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                className="text-amber-700 dark:text-amber-300 hover:text-amber-700 hover:bg-amber-500/12 h-6 px-1.5 gap-1 text-[11px] font-semibold rounded-md"
+                                onClick={() => handlePending(entry)}
+                                disabled={pendingAction === entry.id || approving === entry.id}
+                                title={
+                                  isApproved
+                                    ? "Ubah ke Pending, hapus pesan Approved & react ⌛"
+                                    : "Tandai Pending & react ⌛ di grup"
+                                }
+                              >
+                                <Hourglass className="w-3 h-3" />
+                                {pendingAction === entry.id ? "..." : "Pending"}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
                                 className="text-primary hover:text-primary hover:bg-primary/10 h-6 px-1.5 gap-1 text-[11px] font-semibold rounded-md"
                                 onClick={() => handleApprove(entry)}
-                                disabled={approving === entry.id}
+                                disabled={approving === entry.id || pendingAction === entry.id}
                                 title={isApproved ? "Kirim ulang pesan Approved" : "Kirim pesan Approved ke group"}
                               >
                                 <SendHorizonal className="w-3 h-3" />
@@ -1033,12 +1113,13 @@ export default function ParsePembayaran() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 h-6 px-1.5 gap-1 text-[11px] rounded-md"
+                                className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 h-6 w-6 p-0 rounded-md"
                                 onClick={() => handleDelete(entry)}
                                 disabled={deleting === entry.id}
+                                title="Hapus entri"
+                                aria-label="Hapus entri"
                               >
                                 <Trash2 className="w-3 h-3" />
-                                {deleting === entry.id ? "..." : "Hapus"}
                               </Button>
                             </div>
                           </div>
@@ -1367,13 +1448,20 @@ export default function ParsePembayaran() {
                               {rawModalEntry.bank}
                             </Badge>
                           )}
-                          <Badge className={`text-[10px] px-1.5 py-0 font-semibold border ${
-                            rawModalEntry.approved_at
-                              ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
-                              : "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25"
-                          }`}>
-                            {rawModalEntry.approved_at ? "Approved" : "Pending"}
-                          </Badge>
+                          {(() => {
+                            const modalStatus = getEntryStatus(rawModalEntry);
+                            return (
+                              <Badge className={`text-[10px] px-1.5 py-0 font-semibold border ${
+                                modalStatus === "approved"
+                                  ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
+                                  : modalStatus === "pending"
+                                  ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25"
+                                  : "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-400/25"
+                              }`}>
+                                {modalStatus === "approved" ? "Approved" : modalStatus === "pending" ? "Pending" : "Menunggu"}
+                              </Badge>
+                            );
+                          })()}
                         </div>
                         <p className="text-xs text-muted-foreground truncate mt-0.5">
                           {rawModalEntry.nama || "Tanpa nama"}
@@ -1511,33 +1599,51 @@ export default function ParsePembayaran() {
                       </div>
 
                       {/* Quick Whitelist Action */}
-                      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5">
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-foreground">Whitelist Member</p>
                           <p className="text-[11px] text-muted-foreground truncate">
                             {wlMatch
-                              ? `Terdaftar (${wlMatch.category})`
+                              ? `Terdaftar (${wlMatch.category || "500k+"})`
                               : hasPhoneTag
-                                ? "Masukkan otomatis kategori <500k"
+                                ? "Pilih kategori whitelist"
                                 : "Nomor HP belum tersedia"}
                           </p>
                         </div>
                         {wlMatch ? (
-                          <Badge className="shrink-0 h-7 px-2.5 gap-1 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-semibold">
-                            <ShieldCheck className="w-3.5 h-3.5" />
-                            Di Whitelist
-                          </Badge>
-                        ) : (
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={!hasPhoneTag || quickWlAdding === rawModalEntry.id}
-                            onClick={() => handleQuickWhitelist(rawModalEntry)}
-                            className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 font-semibold shrink-0"
+                          <Badge
+                            className={`shrink-0 self-start sm:self-auto h-7 px-2.5 gap-1 border text-[11px] font-semibold ${
+                              (wlMatch.category || "500k+") === "500k+"
+                                ? "bg-primary/12 text-primary border-primary/25"
+                                : "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25"
+                            }`}
                           >
                             <ShieldCheck className="w-3.5 h-3.5" />
-                            {quickWlAdding === rawModalEntry.id ? "..." : "Whitelist"}
-                          </Button>
+                            Di Whitelist · {wlMatch.category || "500k+"}
+                          </Badge>
+                        ) : (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={!hasPhoneTag || !!quickWlAdding}
+                              onClick={() => handleQuickWhitelist(rawModalEntry, "<500k")}
+                              className="h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs gap-1 font-semibold shadow-sm"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              {quickWlAdding === `${rawModalEntry.id}:<500k` ? "..." : "<500k"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={!hasPhoneTag || !!quickWlAdding}
+                              onClick={() => handleQuickWhitelist(rawModalEntry, "500k+")}
+                              className="h-8 px-2.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs gap-1 font-semibold shadow-sm"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              {quickWlAdding === `${rawModalEntry.id}:500k+` ? "..." : "500k+"}
+                            </Button>
+                          </div>
                         )}
                       </div>
 
