@@ -124,8 +124,8 @@ function parsePotget(text: string): number {
 }
 
 function parseNominal(text: string): number | null {
-  // "Total get :" = nilai bersih yang sudah dipotong, TIDAK perlu tambah adminBank lagi
-  const totalMatch = text.match(/total(?:\s*get)?\s*[:;]\s*([^\n\r]+)/i);
+  // "Total get :" atau "Total get 789.500" (tanpa titik dua) = nilai bersih yang sudah dipotong
+  const totalMatch = text.match(/total(?:\s*get)?\s*(?:[:;=]\s*|\s+)(?:rp\.?\s*)?([^\n\r]+)/i);
   if (totalMatch) {
     const v = parseNominalFromAmount(totalMatch[1]);
     if (v !== null) return v;  // pakai !== null agar 0 tetap valid
@@ -524,10 +524,10 @@ export function parseBulkPayment(text: string, mentionedJids: string[] = []): Pa
     const firstLine = block.split("\n")[0].replace(/[*_~`]/g, "").trim();
     if (!/^K\.AH\d+/i.test(firstLine)) continue;
 
-    // ── Filter ketat: format valid WAJIB punya Total get ──
+    // ── Filter ketat: format valid WAJIB punya Total get (dengan atau tanpa titik dua) ──
     // Nama & Rekening boleh kosong (admin kadang kirim tanpa itu, cukup Total get sebagai penanda)
     // Tambahan: minimal ada satu lagi penanda payment (Potget / Note / Admin bank / GET KE)
-    const hasTotalGet = /total\s*get\s*[:;]/i.test(block);
+    const hasTotalGet = /total\s*get\s*(?:[:;=]|\s+(?:rp\.?\s*)?\d)/i.test(block);
     const hasPaymentMarker =
       /pot\s*get\s*[:;]/i.test(block) ||
       /note\s*[:;]/i.test(block) ||
